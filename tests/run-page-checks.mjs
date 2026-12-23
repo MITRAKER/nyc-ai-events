@@ -2,9 +2,11 @@
 //
 //   node tests/run-page-checks.mjs
 //   node tests/run-page-checks.mjs --chrome "C:/Program Files/Google/Chrome/Application/chrome.exe"
+//   node tests/run-page-checks.mjs --url https://nyc-ai-events.vercel.app/
 //
 // It serves this site on this computer only, opens tests/index.html in a Chrome with a
-// new, empty profile, and asks Chrome for the report until it is there. It needs Node 22
+// new, empty profile, and asks Chrome for the report until it is there. With --url it
+// serves nothing and opens the tests/ page of a site that is already online. It needs Node 22
 // or newer and Chrome, and no packages. It needs no AI key and sends nothing: a scripted model stands in for the
 // provider. The exit code is 0 when every check passes, 1 when one fails, 2 on an error.
 import { spawn } from "node:child_process";
@@ -128,6 +130,30 @@ class PageCheckRunner {
       }
     }
     throw new Error("Chrome was not found. Give its path with --chrome, or set CHROME_PATH.");
+  }
+
+  /**
+   * Give the checks page of a site that is already served: the --url argument.
+   *
+   * :param args: The command line arguments.
+   * :return: The address of that site's tests/ page, or null to serve this folder.
+   * :raises Error: When the address is not a full http or https address.
+   */
+  static served(args) {
+    const flag = args.indexOf("--url");
+    if (flag < 0) {
+      return null;
+    }
+    let site = null;
+    try {
+      site = new URL(args[flag + 1]);
+    } catch (error) {
+      throw new Error("--url needs a full address, such as https://example.org/.");
+    }
+    if (site.protocol !== "https:" && site.protocol !== "http:") {
+      throw new Error("--url needs an http or https address.");
+    }
+    return new URL("tests/", site.href.endsWith("/") ? site.href : `${site.href}/`).href;
   }
 
   /**
@@ -279,11 +305,14 @@ class PageCheckRunner {
     let send = null;
     try {
       const chrome = PageCheckRunner.chrome(args);
-      server = await PageCheckRunner.listen();
+      let url = PageCheckRunner.served(args);
+      if (url === null) {
+        server = await PageCheckRunner.listen();
+        url = `http://127.0.0.1:${server.address().port}/tests/index.html`;
+      }
       profile = await mkdtemp(join(tmpdir(), "page-checks-"));
       browser = await PageCheckRunner.launch(chrome, profile);
       send = await PageCheckRunner.connect(browser.address);
-      const url = `http://127.0.0.1:${server.address().port}/tests/index.html`;
       const report = await PageCheckRunner.report(send, url);
       PageCheckRunner.print(report);
       process.exitCode = report.failed ? 1 : 0;

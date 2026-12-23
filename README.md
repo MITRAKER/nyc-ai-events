@@ -107,11 +107,13 @@ npm test         run every check below
 | `node --test tests/runtime.test.mjs` | The runtime copy is the starter kit's, byte for byte | 3 |
 
 The page checks also run in any browser: open
-[/tests/ on the live site](https://nyc-ai-events.vercel.app/tests/) and watch them.
+[/tests/ on the live site](https://nyc-ai-events.vercel.app/tests/) and watch them. From
+a command line, `node tests/run-page-checks.mjs --url https://nyc-ai-events.vercel.app/`
+runs them against the live site. All 25 pass there.
 
-Run on this computer, the organizers' conformance check (version 1.0.0) gives **Result:
-PASS**: 25 lines PASS, no line FAIL, and one WARN because a local address has no https.
-Two lines read INFO, and here is why:
+On the live address, the organizers' conformance check (version 1.0.0) gives **Result:
+PASS**: 26 lines PASS, none FAIL and none WARN (December 23, 2026). Two lines read INFO,
+and here is why:
 
 - **P2** needs the checker's own model key. Without one it skips the request to a real
   model.
@@ -194,6 +196,10 @@ The nine actions:
 Any static host works. The host must send a few headers, listed in
 [tools/hosting.mjs](tools/hosting.mjs). `_headers` (Netlify, Cloudflare Pages) and
 `vercel.json` (Vercel) are made from that one list, and a test fails when they drift.
+
+The live site runs on Vercel. Vercel also sends `Access-Control-Allow-Origin: *` with
+every static file. Every file is public and the site keeps no visitor data on a server,
+so other sites can read nothing they could not already read.
 
 ## License
 
