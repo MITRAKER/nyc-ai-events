@@ -1,8 +1,9 @@
 # New York AI Events
 
 AI events, hackathons and conferences in New York City and online, as flash cards along a
-road. An assistant on the page finds events, shows them and saves them to your plan. It
-cannot change anything until you say yes on the page.
+road, and on a cartoon 3D map of the city that a red pickup drives through. An assistant
+on the page finds events, shows them and saves them to your plan. It cannot change
+anything until you say yes on the page.
 
 This is an entry for the Open Agentic Web Challenge. It follows the Open Agentic Web MVP
 Profile 0.3 and runs on the browser runtime of the organizers' starter kit.
@@ -16,11 +17,34 @@ Live site: https://nyc-ai-events.vercel.app/
   and the page shows the day of the last check.
 - Filter by what you want from an event: see projects, meet founders, or both. Find
   hackathons by free entry or prize money. Find events where you can demo, pitch or talk.
+- Open **Map** and watch the red pickup drive through a small 3D New York to the address
+  of every event, in date order.
 - Save events to **My plan**. The page shows events at the same time, your next free day,
   and can plan a month for you.
 - Add your own busy times, a calendar file and your resume. They stay in your browser.
 
 The page works without the assistant and without a key.
+
+## The map
+
+The **Map** tab is a cartoon model of New York City with real depth. Press **Next stop**
+or scroll down, and the red pickup drives from Times Square to the address of every
+event, in date order, and back again.
+
+- Each stop opens the event's card, with the place, the day, the price and a Save button.
+  A stop with several events lets you page through them.
+- The map follows the page. Search or filter on the Events tab, or ask the assistant to
+  show only some events, and the pickup drives only to those.
+- Events that are online, outside the map, or have no address yet are listed at the end
+  of the drive. None is left out.
+- Drag to turn the map. Zoom with the buttons, or with Ctrl and the mouse wheel. The left
+  and right arrow keys go one stop back or on.
+
+This site's own code draws the city with WebGL. It uses no map service, no map tiles and
+no 3D library, so the page sends nothing to a map company. The shores, roads and places
+were set by hand near their real spots. The map is a drawing, not a survey: a pin can
+stand a block away from the real door. A browser that cannot draw 3D gets a flat map with
+the same drive. With "reduce motion" on, the pickup is at each stop at once.
 
 ## What you can ask
 
@@ -100,16 +124,17 @@ npm test         run every check below
 
 | Check | What it covers | Count |
 |---|---|---|
-| `node tests/run-page-checks.mjs` | The real page, the real runtime and both agents in Chrome | 25 |
+| `node tests/run-page-checks.mjs` | The real page, the real runtime, both agents and the map in Chrome | 28 |
 | `node --test tests/review-gate.test.mjs` | The gate alone: yes, no, stale, stopped, timed out, broken card | 24 |
 | `node --test tests/events-core.test.mjs` | The search, the dates and the filters | 15 |
 | `node --test tests/hosting.test.mjs` | The headers and the local server | 10 |
+| `node --test tests/city-model.test.mjs` | The map: where an address lands, the roads, the route, and that no event is lost | 12 |
 | `node --test tests/runtime.test.mjs` | The runtime copy is the starter kit's, byte for byte | 3 |
 
 The page checks also run in any browser: open
 [/tests/ on the live site](https://nyc-ai-events.vercel.app/tests/) and watch them. From
 a command line, `node tests/run-page-checks.mjs --url https://nyc-ai-events.vercel.app/`
-runs them against the live site. All 25 pass there.
+runs them against the live site. All of them pass there.
 
 On the live address, the organizers' conformance check (version 1.0.0) gives **Result:
 PASS**: 26 lines PASS, none FAIL and none WARN (December 23, 2026). Two lines read INFO,
@@ -157,6 +182,10 @@ fails closed: no write runs.
 | [index.html](index.html), [app.js](app.js), [app.css](app.css) | The page itself |
 | [events-data.js](events-data.js) | The event list. [tools/sync-data.mjs](tools/sync-data.mjs) writes it. |
 | [events-core.js](events-core.js) | Search, dates and filters. No page, storage or network, so the bridge and the tests share it. |
+| [city-data.js](city-data.js) | The map's hand-made geography: shores, roads and places |
+| [city-model.js](city-model.js) | Where an address is on the map, and the route from stop to stop. No page, so the tests run it. |
+| [city-mesh.js](city-mesh.js), [city-gl.js](city-gl.js) | The 3D city as triangles, and the WebGL code that paints it |
+| [city-tour.js](city-tour.js), [city.css](city.css) | The Map tab: the drive, the pins and the cards |
 | [nyc_ai_events.hocon](nyc_ai_events.hocon) | The two agents. The kit's build tool turns it into `nyc_ai_events.network.json`. |
 | [agent-manifest.json](agent-manifest.json) | What the site publishes to other agents and tools |
 | [action-defs.js](action-defs.js), [site-actions.js](site-actions.js) | The nine actions the agents can call |
@@ -189,6 +218,8 @@ The nine actions:
   runtime drops it, the card still works and only the clock changes.
 - The other agent sites cannot call this site yet. The three public reads are ready, and
   the list of allowed callers is empty until the owner opens it.
+- The map is a drawing. The buildings are made up, and when a host gives only an area,
+  the card at that stop says that the pin shows the area.
 - The typeface comes from Google Fonts, so a visit is seen by Google.
 
 ## Hosting

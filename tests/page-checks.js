@@ -12,6 +12,9 @@
 // The page shows a card before each change the assistant makes. Most checks answer it with
 // agree(), which says yes and keeps what the card was given. The checks about the card
 // itself use the page's real card and press its buttons.
+//
+// The last three checks are about the Map tab. They pass with the 3D city and with the flat
+// map that a browser without WebGL gets.
 import { ActionRegistry } from "../runtime/actions.js";
 import { AgentNetwork, validateNetwork } from "../runtime/kernel.js";
 import { buildToolTable, dispatchToolCall, runAgent } from "../runtime/runner.js";
@@ -1561,6 +1564,131 @@ export class PageChecks {
   }
 
   /**
+   * Wait until a test holds.
+   *
+   * :param test: A function that returns true when the wait is over.
+   * :param message: What to report when it never holds.
+   * :raises Error: When the test does not hold within four seconds.
+   */
+  static async until(test, message) {
+    for (let tries = 0; tries < 80; tries++) {
+      if (test()) {
+        return;
+      }
+      await PageChecks.wait(50);
+    }
+    throw new Error(message);
+  }
+
+  /**
+   * Open the Map tab and wait until its city is built and drawn once.
+   *
+   * :return: The drive that city-tour.js made.
+   * :raises Error: When the map does not start.
+   */
+  static async map() {
+    document.querySelector('a[data-v="map"]').click();
+    await PageChecks.until(PageChecks.mapLoaded, "The Map tab did not load its code.");
+    await App.map.ready;
+    // the tab opens the drive after its code has loaded, which is one step later
+    await PageChecks.wait(30);
+    App.map.frame(performance.now());
+    return App.map;
+  }
+
+  /**
+   * :return: True once the Map tab has made its drive.
+   */
+  static mapLoaded() {
+    return App.map !== null;
+  }
+
+  /**
+   * The Map tab plans one drive for the events on show. Every event is at a stop or is
+   * listed as not on the map, and none is lost. Each stop has a pin, and the pickup starts
+   * in town, at Times Square.
+   */
+  static async checkMapPlansADrive() {
+    const all = App.page.showEvents({}).showing;
+    const map = await PageChecks.map();
+    map.goTo(0, {instant: true});
+    const state = map.state();
+    PageChecks.notes.push(`The map was drawn ${state.webgl ? "as the 3D city" : "flat, because this browser has no WebGL"}: ${state.stops} stops for ${state.onMap} events, and ${state.off} events with no address on the map.`);
+    Expect.ok(state.built, "The city is not built.");
+    Expect.ok(state.stops >= 3, `The drive has ${state.stops} stops, and these checks need three.`);
+    Expect.equal(state.onMap + state.off, all, "The events at a stop plus the events not on the map.");
+    Expect.equal([state.slot, state.bar, state.driving], [0, "Times Square", false], "Where the drive starts.");
+    Expect.equal(document.querySelectorAll("#mpins .mpin").length, state.stops, "The pins on the map.");
+    Expect.ok(document.querySelector("#mpop").textContent.includes(`${state.stops} places`), "The popup at the pier does not say how many places the drive has.");
+  }
+
+  /**
+   * At a stop, the popup shows the flash card of an event at that address, with the page's
+   * own Save button. Saving there puts the event on My plan and marks the stop's pin, and a
+   * second press takes it off again.
+   */
+  static async checkMapStopSavesItsEvent() {
+    const map = await PageChecks.map();
+    map.goTo(1, {instant: true});
+    const state = map.state();
+    Expect.equal([state.slot, state.open, state.bar], [1, true, `Stop 1 of ${state.stops}`], "The first stop.");
+    const found = App.page.getEvent(state.event);
+    Expect.ok(found.event, `The card at the first stop is for "${state.event}", which is not on the list.`);
+    Expect.equal(state.place, found.event.where, "The address in the popup.");
+    const pin = document.querySelector("#mpins .mpin");
+    const button = document.querySelector("#mpop .save");
+    Expect.ok(button, "The card in the popup has no Save button.");
+    Expect.equal(button.dataset.id, state.event, "The event the Save button is for.");
+    const before = App.page.readPlan().saved_ahead;
+    button.click();
+    await PageChecks.until(() => pin.classList.contains("sv"), "The stop's pin was not marked after Save.");
+    Expect.equal(App.page.readPlan().saved_ahead, before + 1, "The saved events after Save on the map.");
+    Expect.ok(App.page.getEvent(state.event).event.saved, "The event is not on My plan after Save on the map.");
+    document.querySelector("#mpop .save").click();
+    await PageChecks.until(() => !pin.classList.contains("sv"), "The stop's pin stayed marked after the event was taken off.");
+    Expect.equal(App.page.readPlan().saved_ahead, before, "The saved events after the second press.");
+  }
+
+  /**
+   * The Next stop button sends the pickup on a drive that takes its time, so the eye can
+   * follow it. The map shows only the events that match the page's search and filters, and
+   * its own button shows every event again.
+   */
+  static async checkMapDrivesAndFollowsFilters() {
+    const map = await PageChecks.map();
+    map.goTo(0, {instant: true});
+    const all = map.state();
+    document.querySelector("#mnext").click();
+    await PageChecks.wait(150);
+    map.frame(performance.now());
+    const early = map.state();
+    if (matchMedia("(prefers-reduced-motion:reduce)").matches) {
+      Expect.equal([early.driving, early.at], [false, 1], "With less motion asked for, Next goes to the stop at once.");
+    } else {
+      Expect.ok(early.driving && early.at > 0 && early.at < 0.5, `A moment after Next, the pickup is at ${early.at} and ${early.driving ? "driving" : "not driving"}.`);
+      Expect.equal(early.bar, `Driving to stop 1 of ${all.stops}`, "The bar during the drive.");
+    }
+    map.goTo(1, {instant: true});
+    Expect.equal([map.state().driving, map.state().at], [false, 1], "The drive after a jump to the stop.");
+    const shown = App.page.showEvents({free_only: true});
+    Expect.ok(shown.showing > 0 && shown.showing < all.onMap + all.off, `The page shows ${shown.showing} events with the filter for free events.`);
+    const some = (await PageChecks.map()).state();
+    Expect.equal(some.onMap + some.off, shown.showing, "The events on the map with a filter set.");
+    Expect.ok(some.stops > 0 && some.stops <= all.stops, `The drive has ${some.stops} stops with the filter set and ${all.stops} without.`);
+    Expect.equal([some.slot, some.bar], [0, "Times Square"], "Where a new plan starts.");
+    const clear = document.querySelector('#mpop [data-m="clear"]');
+    Expect.ok(clear, "The popup has no button that shows all events again.");
+    clear.click();
+    await PageChecks.wait(30);
+    map.frame(performance.now());
+    const again = map.state();
+    Expect.equal([again.stops, again.onMap, again.off], [all.stops, all.onMap, all.off], "The drive after Show all events.");
+    Expect.equal(App.page.getState().page.free_only, false, "The page's filter for free events after Show all events.");
+    // back to the list, so the map stops drawing
+    App.page.showEvents({});
+  }
+
+  /**
    * The checks, in the order they run. Later ones use the saved events earlier ones left.
    */
   static LIST = [
@@ -1589,6 +1717,9 @@ export class PageChecks {
     ["a confirmed call removes every saved event, and an empty plan is refused", PageChecks.checkApprovedCallClearsThePlan],
     ["each example button sends one of the network's sample queries", PageChecks.checkExamplesAreSampleQueries],
     ["the bridge shares only the three public reads", PageChecks.checkBridgeSharesOnlyPublicReads],
+    ["the Map tab plans a drive to every address, and loses no event", PageChecks.checkMapPlansADrive],
+    ["a stop on the map shows its own event, and Save there changes My plan", PageChecks.checkMapStopSavesItsEvent],
+    ["Next stop is a drive that takes its time, and the map follows the page's filters", PageChecks.checkMapDrivesAndFollowsFilters],
   ];
 
   /**

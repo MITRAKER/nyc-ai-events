@@ -14,11 +14,13 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="assistant.css">
+<link rel="stylesheet" href="city.css">
 </head>
 <body>
 <a class="brand" href="#events" data-v="events">New York AI Events</a>
 <nav class="tabs" aria-label="App">
 <a href="#events" data-v="events"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h14v12H3zM3 14h14M7 8V4h14v12h-4"/></svg>Events</a>
+<a href="#map" data-v="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5 3 7v13l6-2.5 6 2.5 6-2.5v-13L15 7zM9 4.5v13M15 7v13"/></svg>Map</a>
 <a href="#calendar" data-v="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4M9 15l2.2 2.2L15.5 13"/></svg>Calendar</a>
 <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18v10H3zM9 10v10M15 10v10M5 10V5h5v5M12 10V7h5v3"/></svg>My plan<b id="badge" hidden></b></a>
 <a href="#communities" data-v="communities"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.6 2.4-5.8 6-5.8s6 2.2 6 5.8M15.6 5.1a3.2 3.2 0 0 1 0 5.8M17.6 14.2c2.2.8 3.4 2.6 3.4 5.3"/></svg>Communities</a>
@@ -144,6 +146,31 @@
 </div>
 </div>
 </aside>
+<section class="view" id="v-map" hidden>
+<div class="mtrack" id="mtrack">
+<div class="mstage" id="mstage">
+<header class="top"><h1 tabindex="-1">Map</h1><p>Press Next stop or scroll down, and the red pickup drives through New York to the address of every event.</p></header>
+<div class="mmap" id="mmap">
+<canvas id="mcv" aria-hidden="true"></canvas>
+<canvas id="mflat" aria-hidden="true"></canvas>
+<div class="mlabels" id="mlabels" aria-hidden="true"></div>
+<div class="mpins" id="mpins"></div>
+<span class="mcar" id="mcar" aria-hidden="true"><b><svg viewBox="0 0 24 16"><path d="M1 6.5h10.5v-4h6.2l3.3 4h2v5.6H1z"/><circle cx="6.3" cy="12.3" r="2.7"/><circle cx="17.7" cy="12.3" r="2.7"/></svg></b></span>
+<div class="mbar" id="mbar"></div>
+<div class="mside">
+<div class="mnav" id="mnav"><button id="mprev" data-m="prev" hidden>Back</button><p id="mnow" role="status">Times Square</p><button class="full" id="mnext" data-m="next" hidden>Start the drive</button></div>
+<div class="mpop" id="mpop" aria-live="polite"></div>
+</div>
+<div class="mctl" role="group" aria-label="Map view">
+<button data-m="in" aria-label="Closer">+</button>
+<button data-m="out" aria-label="Farther">&minus;</button>
+<button data-m="reset" aria-label="Turn the map back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4.5V9h4.5"/></svg></button>
+</div>
+<p class="mnote" id="mnote" hidden></p>
+</div>
+</div>
+</div>
+</section>
 </main>
 
 <button class="asstf" id="asstf" aria-controls="assistant" aria-expanded="false" aria-label="Ask the assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-5 4v-4H4z"/></svg></button>

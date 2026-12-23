@@ -5,7 +5,7 @@ import {C,N,UPDATED} from './events-data.js';
 import {fold,nyNow,ymd,many,fmt,md,clock,span,cost,usd,cash,pot,HK,HT,SG,SGT,order,undated,conf,ev,by,matches,hosts,toFilter,fromFilter,wordsOf,eventFor,isDay as realDay,today,brief,detail,search,communities} from './events-core.js';
 
 // The one page object. site-actions.js and site.js import it from this same file.
-export class App{static page=null}
+export class App{static page=null;static map=null}
 
 function start(){
 const $=id=>document.getElementById(id),$$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -684,11 +684,14 @@ for(const d of days){if(run.length&&(run[0][0].slice(0,4)!=d[0].slice(0,4)||d[1]
 if(run.length)cut();return out;
 };
 const leg=(i,h,note,cards,extra='')=>`<section class="leg ${i%2?'l':'r'}"><div class="cross"></div>${extra}<header class="tab"><h2>${h}</h2><p>${note}</p></header><div class="deck">${cards}</div></section>`;
+// the events on show: the search, the filters and a community's list, with or without the past ones
+const listed=(old,words)=>ev.filter(e=>(old||e.e>=now)&&matches(e,f,words)&&!(f.fits&&using()&&!fits(e))&&!(f.you&&me()&&!e.you)&&(!from||from.ids.includes(e.id)));
+const filtersOn=words=>f.line!='all'||f.hack||f.pres||F.some(k=>f[k]&&(k=='fits'?using():k=='you'?!!me():true))||words.length||from;
 const drawEvents=()=>{
 if(view.hidden){cols=0;return}
 const words=wordsOf(q),gone=ev.filter(e=>e.e<now).length,left=ev.filter(e=>e.e>=now);
-const show=ev.filter(e=>(past||e.e>=now)&&matches(e,f,words)&&!(f.fits&&using()&&!fits(e))&&!(f.you&&me()&&!e.you)&&(!from||from.ids.includes(e.id)));seen=show.length;
-const of=d=>{const l=show.filter(e=>at(e)==d);return d=='0'?l.sort((a,b)=>a.e<b.e?-1:1):l},days=[...new Set(show.map(at))].sort(),dated=days.filter(d=>d!='0').map(d=>[d,of(d)]),what=f.hack?'hackathon':'event',on=f.line!='all'||f.hack||f.pres||F.some(k=>f[k]&&(k=='fits'?using():k=='you'?!!me():true))||words.length||from;
+const show=listed(past,words);seen=show.length;
+const of=d=>{const l=show.filter(e=>at(e)==d);return d=='0'?l.sort((a,b)=>a.e<b.e?-1:1):l},days=[...new Set(show.map(at))].sort(),dated=days.filter(d=>d!='0').map(d=>[d,of(d)]),what=f.hack?'hackathon':'event',on=filtersOn(words);
 const old=f.hack=='big'?show.filter(e=>/^prizes not/i.test(e.z)).length:0;
 const put=(e,o)=>card(e,{...o,over:words.length>0&&!words.every(w=>e.fx.includes(w))});
 cols=colsOf(view);view.style.setProperty('--n',cols);
@@ -824,7 +827,15 @@ $('v-conferences').addEventListener('click',press);
 $('v-communities').addEventListener('click',x=>{const b=x.target.closest('[data-co]');if(!b)return;const c=C[b.dataset.co];clear();from={n:c[1],ids:ev.filter(e=>c[3].some(k=>e.u.includes(k))).map(e=>e.id)};pos.events=0;to('events');drawEvents()});
 
 // tabs
-const V=['events','calendar','plan','communities','conferences'],pos={};
+// the Map tab: a cartoon New York the pickup drives through. Its code loads when the tab is first opened
+let map=null,mapLoad=null;
+const mapHooks={view:$('v-map'),calm,card,esc,has,truck:{BODY,CAB,PANES,NOSE,REAR,RED,GLASS,TYRE,PLATE,LAMP,TAIL,PAPER},
+list:()=>listed(false,wordsOf(q)),all:()=>ev,filtered:()=>!!filtersOn(wordsOf(q)),when:e=>e.conf?dates(e):day(e.s),
+clear:()=>clear(),to:t=>to(t),paint:()=>paint(),get cargo(){return cargo}};
+const openMap=()=>{(mapLoad??=import('./city-tour.js').then(m=>{map=App.map=m.CityTour.start(mapHooks)})).then(()=>map.open()).catch(e=>{console.error(e);const n=$('mnote');n.hidden=false;n.textContent='The map could not start in this browser. The Events tab lists every event.'})};
+roads.push({v:$('v-map'),draw:()=>map?.cargo(),hop:()=>{map?.cargo();map?.hop()},where:()=>map?map.where():{x:innerWidth/2,y:innerHeight/2}});
+$('v-map').addEventListener('click',press);
+const V=['events','map','calendar','plan','communities','conferences'],pos={};
 let tab='';
 const show=t=>{
 if(t==tab)return;
@@ -836,6 +847,7 @@ $$('.tabs a').forEach(a=>a.dataset.v==t?a.setAttribute('aria-current','page'):a.
 if(t=='plan')drawPlan();
 if(t=='conferences')drawConf();
 if(t=='calendar')drawMonth();
+if(t=='map')openMap();
 if(t=='events'){if(colsOf(view)!=cols)drawEvents();else measure()}
 v.scrollTop=pos[t]||0;
 if(t=='events'){cur='';spy();way.plot()}

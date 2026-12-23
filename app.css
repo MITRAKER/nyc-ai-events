@@ -338,7 +338,7 @@ button.dy:hover{translate:0 -3px;border-color:var(--edge)}
 body{grid-template:"view" minmax(0,1fr) "tabs" auto/minmax(0,1fr)}
 body::before,.brand,.inst{display:none}
 main{margin:0}
-.tabs{background:var(--card);border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(5,auto);justify-content:space-around;gap:0;padding:5px max(0px,50vw - 320px) 4px}
+.tabs{background:var(--card);border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(6,auto);justify-content:space-around;gap:0;padding:5px max(0px,50vw - 320px) 4px}
 .tabs a{flex-direction:column;justify-content:center;gap:2px;min-height:50px;padding:0;border-radius:10px;font-size:13px;line-height:1.2}
 .tabs a:hover,.tabs a[aria-current]{background:none;color:inherit}
 .tabs svg{display:block;box-sizing:content-box;padding:3px 17px;border-radius:14px}
@@ -389,5 +389,7 @@ main{margin:0}
 .li,.li.thin{grid-template-columns:minmax(0,1fr)}
 #toast{width:calc(100% - 24px);justify-content:space-between}
 }
-@media(max-width:400px){.tabs a{letter-spacing:-.035em}}
+@media(max-width:480px){.tabs svg{padding:3px 11px}}
+@media(max-width:400px){.tabs a{font-size:12px;letter-spacing:-.035em}}
+@media(max-width:350px){.tabs a{font-size:11px;letter-spacing:-.045em}.tabs svg{padding:3px 8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
