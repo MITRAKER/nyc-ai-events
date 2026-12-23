@@ -1,0 +1,190 @@
+/* The assistant's panel. app.css is the app's own look and is not changed here.
+   On a wide screen the panel sits beside the page, so the visitor sees the page change
+   while they chat. On a phone it is a sheet that a round button opens. */
+
+:root{--asst-w:clamp(340px,30vw,420px)}
+
+/* ---- the two buttons that open it ---- */
+.inst{gap:8px}
+.asstb svg,.asstf svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.asstb{background:var(--card)}
+.asstb svg{color:var(--red)}
+.asstb[aria-expanded=true]{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.asstf{display:none;position:fixed;right:14px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:7;width:56px;height:56px;padding:0;border:0;border-radius:50%;background:var(--red);color:#fff;box-shadow:0 6px 14px -4px #4a321c99}
+.asstf svg{width:26px;height:26px}
+
+/* ---- the panel ---- */
+.asst{grid-area:1/2;display:flex;flex-direction:column;min-height:0;background:var(--cream);border-left:1px solid var(--rule)}
+.asst[hidden]{display:none}
+body.asking main{grid-template-columns:minmax(0,1fr) var(--asst-w)}
+.assth{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 8px 8px 18px;border-bottom:2px solid var(--red)}
+.assth h2{font:700 19px/1.2 var(--f);letter-spacing:-.01em}
+.assth h2:focus{outline:none}
+.asstin{flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:12px 14px 16px}
+.asstp{font-size:14.5px;line-height:1.45}
+.asstn{font-size:13px;line-height:1.45;color:var(--soft)}
+#assistant-status{font-size:13px;line-height:1.4;color:var(--soft)}
+#assistant-status::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--edge)}
+#assistant-status[data-state=ready]::before{background:var(--ok)}
+#assistant-status[data-state=key]::before{background:var(--b)}
+#assistant-status[data-state=off]::before{background:var(--bad)}
+#assistant-status[data-state=ask]::before{background:var(--a)}
+#assistant-status[data-state=ask]{color:var(--ink);font-weight:600}
+#assistant-keyhelp{align-self:flex-start;min-height:36px;margin-top:-8px;font-size:14px}
+/* the parts of the page the browser draws, in the panel's own colours */
+.asst{scrollbar-color:var(--latte) transparent}
+.asst ::selection{background:var(--latte);color:var(--ink)}
+/* examples to press, in the look of the page's own chips */
+.tries{display:flex;flex-wrap:wrap;gap:6px}
+.tries[hidden]{display:none}
+.tries button{min-height:36px;padding:5px 12px;font-size:13.5px;font-weight:600;background:var(--card);white-space:nowrap}
+
+/* ---- the chat, in the app's colours ---- */
+/* White text sits on --ns-primary and on --ns-accent: both have more than 4.5:1 contrast with white. */
+#agent-app{
+  --ns-font:var(--f);--ns-bg:var(--card);--ns-fg:var(--ink);--ns-primary:var(--ink);--ns-accent:var(--red);
+  --ns-border:var(--rule);--ns-panelbg:var(--cream);--ns-msgbg:var(--oat);--ns-muted:var(--soft);
+  --ns-user-bg:var(--ink);--ns-user-fg:var(--bg);--ns-radius:14px;
+  flex:1 0 auto;display:flex;flex-direction:column;gap:10px;min-height:0;
+}
+#agent-app.ns-composed-app [data-ns-slot="chat"]{flex:1 0 auto;height:clamp(360px,100vh - 420px,900px)}
+#agent-app.ns-composed-app [data-ns-slot="chat"]>.ns-chat{min-height:0}
+/* the chat is one of the app's flash cards */
+#agent-app .ns-chat{background:var(--ns-bg);border-color:var(--rule);border-radius:9px;box-shadow:0 2px 0 -1px var(--card),0 2px 0 0 var(--rule),0 7px 10px -6px #4a321c55}
+/* the panel has its own heading, so the chat's title is for screen readers only */
+#agent-app .ns-header{flex-wrap:wrap;gap:6px 10px;border-bottom:0;padding:0;min-height:32px}
+#agent-app .ns-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#agent-app .ns-llmbadge{margin-left:0;font-weight:600}
+#agent-app .ns-breadcrumb{order:3;flex-basis:100%}
+#agent-app .ns-devtoggle{margin-left:auto}
+#agent-app .ns-msgs{padding:12px 10px}
+#agent-app .ns-msg{max-width:92%;font-size:15px;line-height:1.45;overflow-wrap:break-word}
+#agent-app .ns-msg.bot{border-bottom-left-radius:4px}
+#agent-app .ns-msg.user{border-bottom-right-radius:4px}
+#agent-app .ns-msg a{text-decoration-thickness:1.5px}
+#agent-app .ns-msg :is(ul,ol){margin:4px 0;padding-left:20px}
+#agent-app .ns-msg :is(p,li){margin:0 0 4px}
+#agent-app .ns-msg table{border-collapse:collapse;font-size:13.5px}
+#agent-app .ns-msg :is(th,td){border:1px solid var(--rule);padding:3px 6px;text-align:left;vertical-align:top}
+#agent-app .ns-inputbar{padding:8px;gap:6px;background:var(--cream)}
+#agent-app .ns-inputbar input{flex:1 1 110px;min-height:44px;padding:9px 14px;border:1.5px solid var(--edge);border-radius:999px;font-size:16px}
+#agent-app .ns-inputbar button{min-height:44px;padding:8px 15px;border-radius:999px;color:var(--bg)}
+#agent-app #ns-newchat{padding:8px 10px;font-size:13px;font-weight:400;color:var(--soft)!important;border-color:var(--rule)!important}
+#agent-app .ns-turn-status-text{font-size:13px}
+
+/* The app's own rules for every button and input also reach the chat. These put back what
+   the chat's parts need. */
+#agent-app input[type="checkbox"],#agent-app input[type="radio"]{width:auto;min-height:0}
+/* the page's own boxes in the panel keep the app's size */
+#agent-app .chk input[type="checkbox"]{width:20px;height:20px}
+#agent-app button{margin:0}
+#agent-app .ns-settings-body label{margin:4px 0;font-weight:400}
+#agent-app .ns-settings-body :is(input,select){min-height:40px;font-size:15px;border-radius:8px;background:var(--card);color:var(--ink)}
+#agent-app .ns-settings-body select{font-family:inherit;padding:8px 10px;border:1.5px solid var(--edge)}
+#agent-app .ns-settings-body button{min-height:40px;border-radius:999px;color:var(--bg);font-size:14px}
+#agent-app .ns-settings-body button.ghost{color:var(--ink);border:1.5px solid var(--edge)}
+#agent-app .ns-settings{border-top:0;font-size:14px}
+#agent-app .ns-settings summary{padding:0}
+#agent-app .ns-settings-body{padding:8px 0 0}
+#agent-app .ns-key-help{font-size:13px}
+#agent-app .ns-w-label{font-family:inherit}
+#agent-app .ns-widget label{margin:0}
+#agent-app .ns-widget{background:var(--card)}
+#agent-app .ns-w-btn{min-height:40px;border-radius:999px;color:var(--bg)}
+#agent-app .ns-w-btn.ghost{color:var(--ink)}
+#agent-app .ns-w-choice{display:block;width:100%;min-height:0;border-radius:10px;color:var(--ns-fg);background:var(--cream);font-weight:400}
+#agent-app .ns-w-choice:hover:not(:disabled){background:var(--card)}
+#agent-app .ns-w-row :is(input,select,textarea){min-height:40px;font-size:15px}
+#agent-app .ns-consent{background:#fffbeb}
+#agent-app .ns-consent-actions{flex-wrap:wrap}
+#agent-app .ns-consent-actions button{min-height:40px;border-radius:999px}
+#agent-app .ns-msgs:has(.ns-consent-actions)>.ns-turn-status{display:none}
+#agent-app .ns-devtoggle{min-height:32px;padding:4px 12px;border-radius:999px;font-weight:400}
+#agent-app .ns-modal-close{min-height:0;padding:0 6px;border:0}
+
+/* what it can do, the settings and the list of agents fold away under the chat */
+#agent-app:not(.ns-composed-app) :is(.assistant-can,.assistant-settings,.assistant-agents){display:none}
+.assistant-can,.assistant-settings,.assistant-agents{background:var(--card);border:1px solid var(--rule);border-radius:9px;padding:0 12px}
+:is(.assistant-can,.assistant-settings,.assistant-agents)>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:15px;list-style:none}
+:is(.assistant-can,.assistant-settings,.assistant-agents)>summary::-webkit-details-marker{display:none}
+:is(.assistant-can,.assistant-settings,.assistant-agents)>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;rotate:45deg;translate:0 -2px}
+:is(.assistant-can,.assistant-settings,.assistant-agents)[open]>summary::after{rotate:-135deg;translate:0 2px}
+:is(.assistant-can,.assistant-settings,.assistant-agents)[open]{padding-bottom:12px}
+/* The runtime's own note says that changes run right away. On this page they do not: each
+   one is shown first. So the page's own list, built from the same registered actions,
+   stands in its place. */
+#agent-app .ns-action-status{display:none}
+.assistant-can p{margin:0 0 8px;font-size:14px;line-height:1.45}
+.assistant-can .chk{margin-top:4px;font-size:14.5px}
+.assistant-can h3{margin:14px 0 4px;font-size:15px;line-height:1.3;letter-spacing:0}
+#assistant-log{margin:0;padding:0;list-style:none;font-size:13.5px;line-height:1.4}
+#assistant-log li{padding:6px 0;border-top:1px solid var(--rule)}
+#assistant-log time{margin-right:6px;color:var(--soft);font-variant-numeric:tabular-nums}
+.assistant-can .assistant-proof{margin:12px 0 0}
+.assistant-proof a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+#agent-app .ns-agents{border:0;border-radius:0;padding:0;background:none;overflow:visible}
+#agent-app .ns-agents h3{display:none}
+#agent-app .ns-anode{background:var(--cream);cursor:pointer}
+
+/* ---- the question before anything that cannot be undone ---- */
+.assistant-review{max-width:560px;border:0;border-radius:14px;padding:22px}
+.assistant-review h2{margin:0 0 10px;font:700 20px/1.25 var(--f)}
+.assistant-review h2:focus{outline:none}
+/* a long list scrolls inside the box, so the two buttons stay in view */
+.assistant-review dl{display:grid;grid-template-columns:fit-content(40%) 1fr;gap:4px 16px;max-height:min(42vh,330px);overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--latte) transparent;margin:14px 0;padding:12px 14px;background:var(--card);border:1px solid var(--rule);border-radius:9px;font-size:15px}
+.assistant-review dt{font-weight:600}
+.assistant-review dd{margin:0;overflow-wrap:anywhere}
+.assistant-review details{margin:0 0 16px;font-size:14px;color:var(--soft)}
+.assistant-review summary{min-height:36px;display:flex;align-items:center;gap:9px;width:fit-content;cursor:pointer;list-style:none}
+.assistant-review summary::-webkit-details-marker{display:none}
+.assistant-review summary::after{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;rotate:45deg;translate:0 -2px}
+.assistant-review details[open]>summary::after{rotate:-135deg;translate:0 2px}
+.assistant-review pre{margin:4px 0 0;padding:10px;background:var(--card);border:1px solid var(--rule);border-radius:8px;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-review dd ul{margin:0;padding-left:18px}
+.assistant-review :is(dt,dd).wide{grid-column:1/-1}
+.assistant-review dd li+li{margin-top:3px}
+.assistant-review .chk{min-height:36px;margin:0 0 10px;font-size:14px;font-weight:400}
+.assistant-answers{display:flex;flex-wrap:wrap;gap:8px}
+.assistant-review button{margin:0;background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.assistant-review .assistant-decline{background:transparent;color:inherit;border-color:var(--edge)}
+
+/* ---- the question before a change the visitor can undo: one of the app's flash cards,
+   in the panel, under the chat. It covers nothing, so the page stays in view. ---- */
+.assistant-ask:empty{display:none}
+.assistant-change{position:static;scroll-margin:12px;width:auto;max-width:none;max-height:none;margin:0;padding:16px;background:var(--card);border:1px solid var(--edge);border-radius:9px;box-shadow:0 2px 0 -1px var(--card),0 2px 0 0 var(--rule),0 10px 16px -8px #4a321c66;animation:asst-card .26s cubic-bezier(.16,1,.3,1)}
+.assistant-change h2{margin-bottom:6px;font-size:17px}
+.assistant-change>p{margin:0;font-size:14px;line-height:1.45;color:var(--soft)}
+.assistant-change dl{grid-template-columns:fit-content(34%) 1fr;margin:12px 0;padding:10px 12px;background:var(--cream);font-size:14.5px;line-height:1.4}
+.assistant-change details{margin-bottom:6px}
+@keyframes asst-card{from{opacity:0;translate:0 10px}}
+@media(prefers-reduced-motion:reduce){.assistant-change{animation:none}}
+
+/* ---- beside the page: the page has less room, so it uses its narrower layouts sooner ---- */
+@media(min-width:1061px){
+body.asking{--pad:max(24px,(100vw - var(--asst-w))/2 - 560px)}
+/* the page's own message stays over the page, not over the panel */
+body.asking #toast{left:calc((100vw - var(--asst-w))/2);max-width:calc(100vw - var(--asst-w) - 32px)}
+}
+@media(min-width:1061px) and (max-width:1480px){
+body.asking .box{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.asking .sec>.deck{--n:2}
+body.asking .li.thin{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1061px) and (max-width:1300px){
+body.asking .cal{grid-template-columns:minmax(0,1fr);gap:20px}
+body.asking .left{position:static}
+}
+
+/* ---- on a phone: a sheet over the page ---- */
+@media(max-width:1060px){
+.asstf{display:inline-flex}
+body.asking .asstf{display:none}
+body.asking main{grid-template-columns:minmax(0,1fr)}
+.asst{position:fixed;inset:max(44px,8dvh) 0 0 0;z-index:20;border-left:0;border-radius:16px 16px 0 0;box-shadow:0 -10px 30px -8px #1c1815aa}
+.assth{padding:10px 8px 8px 16px}
+.asstin{padding:10px 12px calc(14px + env(safe-area-inset-bottom))}
+#agent-app.ns-composed-app [data-ns-slot="chat"]{height:clamp(340px,100dvh - 400px,720px)}
+body.asking #toast{z-index:30}
+.assistant-review{width:calc(100% - 24px)}
+.assistant-change{width:auto}
+}

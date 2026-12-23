@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page checks</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="harness.css">
+</head>
+<body>
+<h1>Page checks</h1>
+<p>These checks run the site below with its real assistant code and a scripted model in place of an AI provider. They need no key and send nothing. They change My plan in this browser while they run, then put back what was stored.</p>
+<p id="summary" role="status">Running the checks…</p>
+<ol id="list"></ol>
+<ul id="notes"></ul>
+<div id="results" hidden></div>
+<iframe id="site" src="../index.html" title="The site under test" width="1280" height="900"></iframe>
+<script type="module" src="harness.js"></script>
+</body>
+</html>

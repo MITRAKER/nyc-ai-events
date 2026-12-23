@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Only this site's own scripts run here: a visitor's AI key is kept in this browser, and any script on the page could read it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>New York AI Events</title>
+<meta name="description" content="AI events, hackathons and conferences in New York City and online, as flash cards along a road. Ask the assistant what is on, and it finds events, shows them on the page and saves them to your plan.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ede2d4">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="assistant.css">
+</head>
+<body>
+<a class="brand" href="#events" data-v="events">New York AI Events</a>
+<nav class="tabs" aria-label="App">
+<a href="#events" data-v="events"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h14v12H3zM3 14h14M7 8V4h14v12h-4"/></svg>Events</a>
+<a href="#calendar" data-v="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4M9 15l2.2 2.2L15.5 13"/></svg>Calendar</a>
+<a href="#plan" data-v="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18v10H3zM9 10v10M15 10v10M5 10V5h5v5M12 10V7h5v3"/></svg>My plan<b id="badge" hidden></b></a>
+<a href="#communities" data-v="communities"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.6 2.4-5.8 6-5.8s6 2.2 6 5.8M15.6 5.1a3.2 3.2 0 0 1 0 5.8M17.6 14.2c2.2.8 3.4 2.6 3.4 5.3"/></svg>Communities</a>
+<a href="#conferences" data-v="conferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v3.2a1.8 1.8 0 0 0 0 3.6V17H3v-3.2a1.8 1.8 0 0 0 0-3.6zM14.5 7v1.5M14.5 11.2v1.6M14.5 15.5V17"/></svg>Conferences</a>
+</nav>
+<div class="inst"><button class="install" hidden>Install app</button><button class="asstb" id="asstb" aria-controls="assistant" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-5 4v-4H4z"/></svg>Ask</button></div>
+
+<main>
+<section class="view" id="v-events" aria-labelledby="h-events">
+<header class="top">
+<div class="ttl"><h1 tabindex="-1">New York AI events</h1><button class="install" hidden>Install app</button></div>
+<h1 class="sr" id="h-events">Events</h1>
+<div class="find">
+<div class="seek">
+<label class="sr" for="q">Search events by name, place or person</label>
+<input id="q" type="search" placeholder="Search events" autocomplete="off" enterkeyhint="search">
+<button id="mycv">Add resume</button>
+</div>
+<div class="chips" role="group" aria-label="Choose events">
+<button data-f="you" aria-pressed="false" id="foryou" hidden>For you</button>
+<button data-f="fits" aria-pressed="false" id="fits" hidden>Fits my days</button>
+<button data-line="all" aria-pressed="true">All</button>
+<button data-h="all" aria-pressed="false" aria-controls="hk">Hackathons</button>
+<button data-p="all" aria-pressed="false" aria-controls="pk">Present your project</button>
+<button data-line="a" aria-pressed="false"><i class="dot a"></i>See projects</button>
+<button data-line="b" aria-pressed="false"><i class="dot b"></i>Meet founders</button>
+<button data-line="ab" aria-pressed="false"><i class="dot ab"></i>Both</button>
+<button data-f="picks" aria-pressed="false">Top picks</button>
+<button data-f="nopaid" aria-pressed="false">Hide paid</button>
+<button data-f="online" aria-pressed="false">Online</button>
+<button data-f="nofull" aria-pressed="false">Hide full</button>
+</div>
+<div class="chips kinds" id="hk" role="group" aria-label="Choose hackathons" hidden>
+<span aria-hidden="true">Hackathons with</span>
+<button data-h="free" aria-pressed="false">Free entry</button>
+<button data-h="cash" aria-pressed="false">Cash prizes</button>
+<button data-h="big" aria-pressed="false">$100K+ prizes</button>
+</div>
+<div class="chips kinds" id="pk" role="group" aria-label="Choose how to present" hidden>
+<span aria-hidden="true">Open slots for</span>
+<button data-p="demo" aria-pressed="false">Demos</button>
+<button data-p="pitch" aria-pressed="false">Pitches</button>
+<button data-p="talk" aria-pressed="false">Talks</button>
+</div>
+</div>
+<div id="say"><p id="count" role="status"></p><button class="plain" id="all" aria-pressed="false">Turn all over</button></div>
+</header>
+<nav class="strip" id="strip" aria-label="Jump to a day"><label class="mon"><span id="mname"></span><select id="mon" aria-label="Jump to a month"></select></label><div class="track" id="track"></div></nav>
+<div id="open"></div>
+<div class="road"><svg class="way" aria-hidden="true"><g transform="scale(1 .78)"><path class="sh"/><path class="as"/><path class="ln"/></g></svg><div class="legs" id="rows"></div><canvas class="car" aria-hidden="true"></canvas></div>
+<footer class="note">
+<button id="past" hidden></button>
+<p>Blue cards are good for seeing what people build, orange cards for meeting founders, and cards with both colours for both. Cards marked Demo slot, Pitch slot or Speaker slot let you apply to present your own work. Times are New York time. A few big hackathons are in other cities, so look at the place first. The list was last updated on <span id="upd">December 20, 2026</span>. Dates, prices and ways to get in change, so open the event's own page before you go. "No price shown" means the page lists no fee.</p>
+</footer>
+</section>
+
+<section class="view" id="v-calendar" hidden>
+<header class="top"><h1 tabindex="-1">Calendar</h1><p id="csum" role="status"></p>
+<div class="does"><button class="full" id="addp">Add a plan</button><button id="mycal">Connect my calendar</button><button id="nextf">Next free day</button><button id="fill">Plan this month for me</button></div></header>
+<nav class="months" id="months" aria-label="Choose a month"></nav>
+<div class="cal"><div class="left"><div class="wk" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div class="grid" id="grid" role="group" aria-label="Days"></div>
+<ul class="key"><li><i class="dot a"></i>See projects</li><li><i class="dot b"></i>Meet founders</li><li><i class="dot ab"></i>Both</li><li><i class="ln"></i>You are busy</li><li><i class="ln sv"></i>Saved event</li></ul></div>
+<section class="dayc" id="dayc" aria-labelledby="dayh"></section></div>
+</section>
+
+<section class="view" id="v-plan" hidden>
+<header class="top"><h1 tabindex="-1">My plan</h1><div class="sum" id="sum"></div></header>
+<div class="plan"><div id="mine"></div><div class="box" id="box"></div><div id="after"></div><p class="soft" id="kept"></p></div>
+</section>
+
+<section class="view" id="v-communities" hidden>
+<header class="top"><h1 tabindex="-1">Communities</h1><p>Who runs the events, and where to look for new ones every week.</p></header>
+<div class="sec"><h2>Companies with AI events now</h2><div class="deck" id="co0"></div></div>
+<div class="sec"><h2>New York groups with events now</h2><div class="deck" id="co1"></div></div>
+<div class="sec"><h2>Sites like Luma and Meetup</h2>
+<p>Some lists had wrong dates or dead links, so always open the event's own page.</p>
+<ul class="li">
+<li><a href="https://www.garysguide.com/events?region=nyc">Gary's Guide</a><br>More than 250 New York tech events with the price and place</li>
+<li><a href="https://cerebralvalley.ai/events/new-york">Cerebral Valley</a><br>More than 230 AI events and hackathons in New York</li>
+<li><a href="https://devpost.com/hackathons?challenge_type%5B%5D=online&amp;status%5B%5D=open&amp;themes%5B%5D=Machine%20Learning%2FAI">Devpost</a><br>Online AI hackathons with prizes</li>
+<li><a href="https://luma.com/genai-ny">Bond AI New York</a><br>AI events from many hosts in one calendar</li>
+<li><a href="https://luma.com/nyc">Luma: New York</a><br>Also the <a href="https://luma.com/discover/nyc/tech">tech page</a></li>
+<li><a href="https://www.meetup.com/find/?keywords=AI&amp;location=us--ny--New%20York&amp;source=EVENTS">Meetup: AI in New York</a><br>Groups that meet again and again</li>
+<li><a href="https://www.eventbrite.com/d/ny--new-york/artificial-intelligence-networking/">Eventbrite: AI networking</a><br>Also <a href="https://www.eventbrite.com/d/ny--new-york/ai-founders/">AI founders</a>. Many of these cost money</li>
+<li><a href="https://starfieldlabs.ai/ai-hackathons">Starfield Labs</a><br>Online AI hackathons, formerly lablab.ai</li>
+<li><a href="https://www.supermomos.com/community-events">Supermomos</a><br>Tech and startup community events</li>
+<li><a href="https://partiful.com/explore/nyc">Partiful: New York</a><br>Mostly parties, with a few AI talks</li>
+<li><a href="https://dev.events/NA/US/NY/New_York/ai">dev.events</a><br>AI conferences and meetups for developers</li>
+<li><a href="https://allevents.in/new-york/artificial-intelligence">AllEvents</a><br>AI events from many ticket sites</li>
+<li><a href="https://createwith.com/cities/new-york">createwith</a><br>More lists: <a href="https://confs.ai/events/ai/nyc">confs.ai</a> and <a href="https://allai.events/ai-startup-events/newyork">allai.events</a></li>
+</ul></div>
+<div class="sec"><h2>Nothing in New York right now</h2>
+<p>These can post a New York date later, so follow the ones you like. No New York event turned up for Mistral, Meta Llama, Cohere, Qwen or NVIDIA either.</p>
+<ul class="li thin" id="none"></ul></div>
+</section>
+
+<section class="view" id="v-conferences" hidden>
+<header class="top"><h1 tabindex="-1">Conferences</h1><p>Big conferences cost much more than the events. Most events are free, so they are a good place to start. The bar on a card shows its price between $0 and $3,000.</p></header>
+<div class="road"><svg class="way" aria-hidden="true"><g transform="scale(1 .78)"><path class="sh"/><path class="as"/><path class="ln"/></g></svg><div class="legs" id="conf"></div><canvas class="car" aria-hidden="true"></canvas></div>
+</section>
+<aside class="asst" id="assistant" aria-labelledby="assistant-heading" hidden>
+<header class="assth"><h2 id="assistant-heading" tabindex="-1">Ask about events</h2><button class="plain" id="asstx">Close</button></header>
+<div class="asstin">
+<p class="asstp">Ask what is on. The assistant finds events on this list, shows them on the page and saves them to My plan.</p>
+<p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+<button class="plain" id="assistant-keyhelp" hidden>Open AI model settings</button>
+<div id="agent-app">
+<div data-ns-slot="header"></div>
+<div class="tries" id="tries" role="group" aria-label="Things to ask" hidden></div>
+<div data-ns-slot="chat"></div>
+<div class="assistant-ask" id="assistant-ask"></div>
+<p class="asstn">Your messages, and the events the assistant reads for you, go to the AI provider you choose in the settings. Your key stays in this browser and goes only to that provider. The assistant sees which events you saved, but never your notes, your resume or your calendar. Before it changes anything, the page shows you the change and waits for your answer.</p>
+<details class="assistant-can" id="assistant-can"><summary>What the assistant can do</summary>
+<div id="assistant-abilities"></div>
+<label class="chk"><input type="checkbox" id="assistant-askfirst" checked><span>Ask me before each change I can undo</span></label>
+<p class="asstn">Turning this off lasts until you close this tab. Removing all saved events always asks.</p>
+<h3 id="assistant-log-title" hidden>Your answers in this visit</h3>
+<ol id="assistant-log" aria-labelledby="assistant-log-title" hidden></ol>
+<p class="asstn assistant-proof">You can check all of this yourself: <a href="tests/" target="_blank" rel="noopener">run this site's checks in your browser</a>. They need no key and open in a new tab.</p>
+</details>
+<details class="assistant-settings"><summary>AI model settings</summary><div data-ns-slot="settings"></div></details>
+<details class="assistant-agents" id="assistant-agents"><summary>The agents at work</summary><div data-ns-slot="agents"></div></details>
+</div>
+</div>
+</aside>
+</main>
+
+<button class="asstf" id="asstf" aria-controls="assistant" aria-expanded="false" aria-label="Ask the assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-5 4v-4H4z"/></svg></button>
+<div id="toast" role="status"></div>
+<dialog id="dlg" aria-labelledby="dh"><h2 id="dh">Copy this text</h2><textarea id="dtext" readonly aria-label="Text to copy"></textarea><button id="dclose">Close</button></dialog>
+<dialog id="cdlg" aria-labelledby="ch">
+<h2 id="ch">My calendar</h2>
+<p>See which days you are free and which events fit. For work or class, close this, press “Add a plan” and choose the days it repeats.</p>
+<p id="cst" role="status" class="cn"></p>
+<div class="way1" id="cgo" hidden><h3>Google Calendar</h3><p>Claude asks you first. The app changes your calendar only when you press Add or Delete.</p><button id="cg" class="full">Connect Google Calendar</button></div>
+<div class="way1"><h3>A calendar file</h3><p>From Google, Apple or Outlook. The file is read in this browser and is not sent anywhere.</p>
+<label class="btn" id="cfl">Choose a file<input class="sr" id="cfile" type="file" accept=".ics,.ical,.zip,text/calendar,application/zip" multiple></label>
+<details><summary>How to get the file</summary><ul>
+<li><b>Google:</b> on a computer, open Google Calendar, then Settings, Import &amp; export, Export. You get a .zip file. The phone app cannot do this.</li>
+<li><b>Apple:</b> on a Mac, click your calendar's name, then File, Export, Export.</li>
+<li><b>Outlook:</b> in classic Outlook, open the calendar, then File, Save Calendar.</li></ul></details></div>
+<div class="way1" id="ccals" hidden></div>
+<div class="ends"><button class="full" id="cdone">Done</button><button class="plain" id="crm" hidden>Remove my calendar</button></div>
+</dialog>
+<dialog id="pdlg" aria-labelledby="ph"><h2 id="ph">Add a plan</h2>
+<div class="form">
+<label>What is it?<input id="pn" maxlength="80" autocomplete="off" placeholder="Work, class, dinner"></label>
+<label>Day<input id="pd" type="date"></label>
+<label class="chk"><input id="pa" type="checkbox"><span>All day</span></label>
+<div class="hrs" id="ptm"><label>From<input id="ps" type="time"></label><label>To<input id="pe" type="time"></label></div>
+<label id="pl">Last day<input id="pz" type="date"></label>
+<fieldset><legend>Repeat every week on</legend><div class="seg" id="pw"></div></fieldset>
+<label class="chk" id="pgl" hidden><input id="pg" type="checkbox"><span>Put it in Google Calendar</span></label>
+</div>
+<p class="cn" id="pst" role="status"></p>
+<div class="ends"><button class="full" id="pok">Add it</button><button id="pno">Cancel</button></div></dialog>
+<dialog id="gdlg" aria-labelledby="gh"><h2 id="gh"></h2><p id="gt"></p><div class="ends" id="gb"></div></dialog>
+<dialog id="rdlg" aria-labelledby="rh"><h2 id="rh">My resume</h2>
+<p>The app reads it and picks the events that fit you.</p>
+<div class="way1"><h3>Add your resume</h3><p>PDF, Word or text. It is read in this browser and not sent anywhere. The file is not kept, only the answers below, and only you can see them.</p>
+<label class="btn full">Choose a file<input class="sr" id="rfile" type="file" accept=".pdf,.docx,.odt,.rtf,.txt,.md,.doc,application/pdf,text/plain"></label>
+<p class="cn" id="rst" role="status"></p>
+<details id="rpd"><summary>Or paste the text</summary><textarea id="rtext" aria-label="The text of your resume"></textarea><button id="ruse">Use this text</button></details></div>
+<div class="way1"><h3>What fits you</h3><p>Press everything that is true for you.</p><div class="form" id="rtop"></div></div>
+<div class="way1"><h3>Your card</h3><p>It stays in My plan, ready for when you meet a founder.</p><div class="form"><label>Name<input id="rn" maxlength="80" autocomplete="off"></label><label>What you do<input id="rr" maxlength="80" autocomplete="off" placeholder="AI engineer"></label><label>What you say first<textarea id="rsay" maxlength="700" rows="4"></textarea></label></div></div>
+<div class="ends"><button class="full" id="rdone">Done</button><button class="plain" id="rrm" hidden>Remove my resume</button></div></dialog>
+
+<script type="module" src="app.js"></script>
+<script type="module" src="site.js"></script>
+</body>
+</html>

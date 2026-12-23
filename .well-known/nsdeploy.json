@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "nyc_ai_events",
+      "front_man": "events_guide",
+      "aliases": [
+        "nyc_ai_events",
+        "events_guide"
+      ],
+      "url": "nyc_ai_events"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

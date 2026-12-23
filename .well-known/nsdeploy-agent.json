@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "nyc_ai_events",
+  "front_man": "events_guide",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

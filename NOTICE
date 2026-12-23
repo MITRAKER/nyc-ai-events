@@ -1,0 +1,22 @@
+New York AI Events
+Copyright 2026 The New York AI Events authors
+
+Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+This site includes work from the Open Agentic Web starter kit
+(https://github.com/cognizant-ai-labs/agentic-web), which is under the Apache License,
+Version 2.0:
+
+- runtime/ is the kit's browser runtime, itself a copy of the nsdeploy browser runtime
+  (https://github.com/cognizant-ai-lab/nsdeploy). It is not changed here. See
+  runtime/LICENSE.txt and runtime/README.md.
+- bridge/action-bridge.html is copied in by the kit's build tool and is not changed here.
+- tests/scripted-model.js is the kit's test template, unchanged apart from a note.
+- site.js, site-actions.js, bridge/bridge-actions.js and assistant.css started from the
+  kit's templates and were changed and extended for this site.
+
+The page loads the Poppins typeface from Google Fonts. Poppins is under the SIL Open
+Font License, Version 1.1.
+
+Each event, conference and community on the list belongs to its own host. The list gives
+only public facts and a link to the host's own page.

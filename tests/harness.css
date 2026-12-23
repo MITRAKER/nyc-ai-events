@@ -1,0 +1,13 @@
+/* The report page for the page checks. It uses the site's own colours. */
+:root{color-scheme:light;--bg:#f1efec;--ink:#3a302b;--soft:#66564d;--rule:#d0bda4;--ok:#2b6535;--bad:#9a2c17}
+body{margin:0;padding:24px max(4vw,16px);background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+h1{margin:0 0 8px;font-size:26px}
+p{max-width:70ch;margin:0 0 12px;color:var(--soft)}
+#summary{color:var(--ink);font-weight:600;font-size:18px}
+#summary[data-state=pass]{color:var(--ok)}
+#summary[data-state=fail]{color:var(--bad)}
+ol,ul{margin:0 0 16px;padding-left:1.4em;max-width:90ch}
+li[data-state=fail]{color:var(--bad);font-weight:600}
+li p{margin:2px 0 6px;color:var(--bad);font-weight:400}
+#notes{color:var(--soft);font-size:14px}
+iframe{display:block;max-width:100%;border:1px solid var(--rule);border-radius:12px;background:#fff}

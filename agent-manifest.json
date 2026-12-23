@@ -1,0 +1,88 @@
+{
+  "brand": "New York AI Events Assistant",
+  "networks": [
+    {
+      "name": "nyc_ai_events",
+      "front_man": "events_guide",
+      "hocon": "./nyc_ai_events.network.json",
+      "description": "Find AI events, hackathons and conferences in New York City and online, see them on the page, and keep a plan of the ones you want.",
+      "tags": [
+        "agentified-website",
+        "events",
+        "hackathons",
+        "new-york-city"
+      ],
+      "sample_queries": [
+        "What free AI events are on this week?",
+        "Which hackathons with cash prizes are open now?",
+        "Show only the events where I can demo my project.",
+        "Save the next top pick to my plan.",
+        "Remove all my saved events.",
+        "Sign me up for the next AI event."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "nyc_ai_events",
+    "front_man": "events_guide",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#3a302b"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "nyc_ai_events",
+        "front_man": "events_guide",
+        "aliases": [
+          "nyc_ai_events",
+          "events_guide"
+        ],
+        "url": "nyc_ai_events"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "find_events",
+      "get_event",
+      "list_communities",
+      "show_events",
+      "read_plan",
+      "save_event",
+      "drop_saved_event",
+      "plan_month",
+      "clear_saved_events"
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+# One kind of line ending everywhere, so that tests/runtime.test.mjs sees the same bytes
+# on every computer.
+* text=auto eol=lf
+*.png binary
