@@ -3,7 +3,8 @@
 AI events, hackathons and conferences in New York City and online, as flash cards along a
 road, and on a cartoon 3D map of the city that a red pickup drives through. An assistant
 on the page finds events, shows them and saves them to your plan. It cannot change
-anything until you say yes on the page.
+anything until you say yes on the page. After each answer, the page adds a line of its
+own with what really changed.
 
 This is an entry for the Open Agentic Web Challenge. It follows the Open Agentic Web MVP
 Profile 0.3 and runs on the browser runtime of the organizers' starter kit.
@@ -71,14 +72,16 @@ changes no runtime file.
 
 ```
 your request
-   └─ events_guide   reads the list, may set the page's filters
-        └─ plan_keeper   the only agent that can change My plan
-             └─ website action
-                  1. the page's own check      refused? the agent gets the reason. No card.
-                  2. a card on the page        what, which event, the exact call
-                  3. your click                only the yes button counts. Escape means no.
-                  4. the check runs again      page changed meanwhile? Nothing runs.
-                  5. the change                with the same values you saw
+   ├─ events_guide   reads the list, may set the page's filters
+   │    └─ plan_keeper   the only agent that can change My plan
+   │         └─ website action
+   │              1. the page's own check      refused? the agent gets the reason. No card.
+   │              2. a card on the page        what, which event, the exact call
+   │              3. your click                only the yes button counts. Escape means no.
+   │              4. the check runs again      page changed meanwhile? Nothing runs.
+   │              5. the change                with the same values you saw
+   └─ the model's answer
+        └─ "From the page"   the page's own line: what really changed
 ```
 
 - **Every change shows a card first.** The card names the event, the day, the place and
@@ -95,6 +98,40 @@ your request
 - **You can see what happened.** "What the assistant can do" in the panel lists every
   action by what it may do, and every answer you gave in this visit.
 
+## The page tells you what changed
+
+A model can answer "All saved events have been removed" when nothing was removed. The
+words of an answer are the model's, and no page can make them true. So after each answer
+this page adds one line of its own, with the tag **From the page**.
+
+| You ask | The model answers | The page's own line |
+|---|---|---|
+| "Remove all my saved events.", and then you press "Keep them" | All saved events have been removed from your plan. | Nothing changed. You said no to: Remove all saved events. |
+| "Save the next top pick to my plan.", and then you press "Save it" | The event Context Engineering Guild NYC has been saved to your plan: (and its details) | Saved “Context Engineering Guild NYC” to My plan. |
+| "Take it off again.", and you agree | Nothing at all | The AI model gave no answer. You can ask again. Took “Context Engineering Guild NYC” off My plan. |
+
+The first two rows are from one real run on December 23, 2026: a small model
+(qwen3.5:4b) on the same computer as a copy of this page. The first row is word for
+word. When the model was asked to remove everything, My plan held three events. Its
+answer was false: all three were still there, and the page's line said so. The third row
+is a page check, where a scripted model gives an empty answer.
+
+- **The page writes it, not the model.** A second small file,
+  [page-record.js](page-record.js), sits inside the gate, around each action's own code.
+  It keeps what ran and what the page's own function returned. The line is made from
+  that record and from your own answers on the cards. No word of the model's answer goes
+  into it.
+- **The model cannot fake it.** The line is its own element under the answer, outside
+  every chat bubble. A model can type the same words into its answer, but they stay
+  plain text in its bubble: the runtime gives a model's text no classes and no styles, so
+  it cannot make the blue tag.
+- **It says what did not happen, too.** A no, a card that was out of date, a call the
+  page refused and a change that ran without asking (because you chose that) each get a
+  sentence. When no action changed anything, the line says "Nothing changed."
+- **It covers changes to the page, not facts.** The line is about My plan and the
+  filters. It does not check a date or a price in the model's answer. For those, each
+  event links to its host's own page.
+
 ## What an attacker can try
 
 The text of an event is written by its host, and the assistant reads it. So the page
@@ -105,6 +142,7 @@ treats the model as something that can be talked into anything.
 | An event's text tells the model to save or remove your events | The agent that reads events in full has no tool that changes My plan. The other agent's changes each need your click. | Page check "a model that obeys an attacker changes nothing without the visitor's click" |
 | The model asks again and again after a no | Each try opens a new card. Only your own tick box stops the question. | Page checks "each change shows a card first with the real values, and a no changes nothing" and "only the visitor can turn off the question, and never for what cannot be undone" |
 | The page changes while a card is open | The page checks again after your click. If it is not what you agreed to, nothing runs. | Page check "a yes to a card that is out of date runs nothing", gate tests |
+| The model says it made a change that it did not make, or says nothing after making one | After each answer the page adds its own line, from its own record of what ran. The model's words are not used for it, and the model's text cannot take its look. | Page checks "after a no, the page's own line says that nothing changed, whatever the model's answer claims" and "after a yes, the page's own line names what was saved, also when the model gives no answer" |
 | The model reaches for your notes, resume or calendar | No tool returns them. Your own card and busy times are refused by the page's own check. | Page check "the assistant cannot touch the visitor's own card or the times they blocked" |
 | The model's answer tries to load a script or a picture from another site | The page's content policy runs only this site's scripts and loads only this site's images. | The policy in [index.html](index.html) |
 | Another site shows this page in a hidden frame to borrow your click | The host is told that only this site may frame its pages. | [tests/hosting.test.mjs](tests/hosting.test.mjs) |
@@ -124,8 +162,9 @@ npm test         run every check below
 
 | Check | What it covers | Count |
 |---|---|---|
-| `node tests/run-page-checks.mjs` | The real page, the real runtime, both agents and the map in Chrome | 28 |
+| `node tests/run-page-checks.mjs` | The real page, the real runtime, both agents, the chat and the map in Chrome | 31 |
 | `node --test tests/review-gate.test.mjs` | The gate alone: yes, no, stale, stopped, timed out, broken card | 24 |
+| `node --test tests/page-record.test.mjs` | The record alone: what ran, what the page refused, and the order with the gate | 20 |
 | `node --test tests/events-core.test.mjs` | The search, the dates and the filters | 15 |
 | `node --test tests/hosting.test.mjs` | The headers and the local server | 10 |
 | `node --test tests/city-model.test.mjs` | The map: where an address lands, the roads, the route, and that no event is lost | 12 |
@@ -175,6 +214,25 @@ export function registerActions(actions) {
 Reads and irreversible actions pass through unchanged. With no card function the gate
 fails closed: no write runs.
 
+[page-record.js](page-record.js) has no imports either. Put it inside the gate, and after
+each answer write your own line from what it kept:
+
+```js
+import { PageRecord } from "./page-record.js";
+
+const record = new PageRecord();
+const gate = new ReviewGate({ask: showCard, onDecision: answer => record.note({kind: "answer", ...answer})});
+
+const gated = gate.wrap(actions.register);
+const register = definition => gated(record.watch(definition));
+
+// When the model's answer is on the page:
+const entries = record.take();   // {kind: "ran" | "refused" | "answer", action, result, ...} in order
+```
+
+A no leaves an answer in the record and no run, because the record wraps the action's own
+code and that code never started.
+
 ## How it is built
 
 | File | What it holds |
@@ -190,7 +248,8 @@ fails closed: no write runs.
 | [agent-manifest.json](agent-manifest.json) | What the site publishes to other agents and tools |
 | [action-defs.js](action-defs.js), [site-actions.js](site-actions.js) | The nine actions the agents can call |
 | [review-gate.js](review-gate.js) | Shows each change to the visitor before it runs |
-| [site.js](site.js), [assistant.css](assistant.css) | The Ask panel, the card and the dialog |
+| [page-record.js](page-record.js) | Keeps what each action really did, for the page's own line under an answer |
+| [site.js](site.js), [assistant.css](assistant.css) | The Ask panel, the card, the dialog and the page's own line |
 | [bridge/](bridge/) | The three public reads other agent sites may call |
 | [runtime/](runtime/) | The starter kit's browser runtime, unchanged. [tests/runtime-lock.json](tests/runtime-lock.json) pins each file to the kit's commit. |
 | [tools/hosting.mjs](tools/hosting.mjs) | The headers a host must send. It writes `_headers` and `vercel.json`. |
@@ -209,13 +268,22 @@ The nine actions:
 ## Honest notes
 
 - The assistant needs your own model key today. There is no free demo mode yet.
-- The agents are checked with a scripted model and with the organizers' checker. A full
-  run with a real model is still to come.
+- The agents are checked with a scripted model, with the organizers' checker and in real
+  runs with one small open model (qwen3.5:4b on the owner's own computer, December 23,
+  2026). A small model can still give a wrong answer, as the table above shows. Larger
+  models through a router are not measured here yet.
 - Both agents read short event texts, and `events_guide` can ask `plan_keeper` to change
   My plan. The split makes an attack harder. The card is what stops it.
 - So that a card's waiting time counts as your time and not the assistant's, the page
   reads one private part of the runtime (`engine._makeCtx`). It only looks. If a later
   runtime drops it, the card still works and only the clock changes.
+- The runtime has no event for "the answer is finished". For its own line, the page
+  watches the mark the runtime puts on the chat's input bar (`data-turn-active`), and for
+  a chat form it wraps `engine.submitActions` in memory. No runtime file changes. If a
+  later runtime drops the mark, the page adds no line, and the panel does not promise
+  one.
+- The page's own line is about what the page did. It cannot tell you whether the rest of
+  an answer is right.
 - The other agent sites cannot call this site yet. The three public reads are ready, and
   the list of allowed callers is empty until the owner opens it.
 - The map is a drawing. The buildings are made up, and when a host gives only an area,

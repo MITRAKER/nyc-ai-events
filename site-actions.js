@@ -10,6 +10,7 @@
 import { App } from "./app.js";
 import { ReadDefs } from "./action-defs.js";
 import { ReviewGate } from "./review-gate.js";
+import { PageRecord } from "./page-record.js";
 
 /**
  * Describes the site's operations as actions the agents can call.
@@ -19,6 +20,9 @@ import { ReviewGate } from "./review-gate.js";
  * page's own check looks first, the visitor sees the change on a card, and it runs only
  * after they agree. The one action that cannot be undone is marked "irreversible", so the
  * runtime itself asks the visitor before it runs.
+ *
+ * The page's PageRecord watches each action's own code. After each answer, the page says
+ * from that record what really changed, whatever the model wrote.
  */
 class SiteActions {
   /**
@@ -28,7 +32,8 @@ class SiteActions {
    */
   static registerActions(actions) {
     // The gate leaves reads and the irreversible action as they are.
-    const register = ReviewGate.page.wrap(actions.register);
+    const gated = ReviewGate.page.wrap(actions.register);
+    const register = SiteActions.watched.bind(null, gated);
     register(SiteActions.findEventsAction());
     register(SiteActions.getEventAction());
     register(SiteActions.listCommunitiesAction());
@@ -38,6 +43,19 @@ class SiteActions {
     register(SiteActions.dropSavedEventAction());
     register(SiteActions.planMonthAction());
     register(SiteActions.clearSavedEventsAction());
+  }
+
+  /**
+   * Register one action with the page's record watching it. The record wraps the action's
+   * own code, inside the gate. So a change the visitor said no to is not in the record,
+   * because it never ran.
+   *
+   * :param gated: The gate's register function.
+   * :param definition: The action definition.
+   * :return: What the runtime's register returns.
+   */
+  static watched(gated, definition) {
+    return gated(PageRecord.page.watch(definition));
   }
 
   /**

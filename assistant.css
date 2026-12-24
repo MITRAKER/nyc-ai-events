@@ -71,6 +71,14 @@ body.asking main{grid-template-columns:minmax(0,1fr) var(--asst-w)}
 #agent-app .ns-inputbar button{min-height:44px;padding:8px 15px;border-radius:999px;color:var(--bg)}
 #agent-app #ns-newchat{padding:8px 10px;font-size:13px;font-weight:400;color:var(--soft)!important;border-color:var(--rule)!important}
 #agent-app .ns-turn-status-text{font-size:13px}
+/* The page's own line under each answer: what really changed. It is plain text with a
+   small tag and no bubble, so words inside a bubble cannot pass for it. Only a direct
+   child of the chat's list gets this look. */
+#agent-app .ns-msgs>.page-line{align-self:stretch;margin:-4px 2px 2px;font-size:13.5px;line-height:1.5;color:var(--soft);overflow-wrap:break-word}
+#agent-app .ns-msgs>.page-line>.page-line-label{display:inline-block;margin-right:3px;padding:0 8px;border:1px solid var(--a);border-radius:999px;font-size:12px;font-weight:700;line-height:1.5;color:var(--a);white-space:nowrap}
+/* something changed: the tag is filled, and the words are as dark as an answer */
+#agent-app .ns-msgs>.page-line[data-changed=true]{color:var(--ink)}
+#agent-app .ns-msgs>.page-line[data-changed=true]>.page-line-label{background:var(--a);color:var(--at)}
 
 /* The app's own rules for every button and input also reach the chat. These put back what
    the chat's parts need. */

@@ -5,6 +5,7 @@
 // and the page share one copy of the page state. reviewDetails() below uses it.
 import { App } from "./app.js";
 import { ReviewGate } from "./review-gate.js";
+import { PageRecord } from "./page-record.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -14,6 +15,9 @@ import { ReviewGate } from "./review-gate.js";
  * confirmation dialog, written for the visitor. Before each change the visitor can undo,
  * it shows a card in the panel and waits for their answer: site-actions.js registers
  * those changes through the page's ReviewGate, and this file gives the gate its card.
+ *
+ * After each answer, it adds the page's own line under it: what really changed, from the
+ * page's PageRecord. No word of that line comes from the model.
  */
 export class AssistantMount {
   /**
@@ -159,6 +163,23 @@ export class AssistantMount {
   };
 
   /**
+   * The words of the page's own line under each answer. The page writes the line from its
+   * own record of what its functions did and of what the visitor answered.
+   */
+  static LINE = {
+    label: "From the page",
+    title: "Written by this page from its own record, not by the AI model.",
+    nothing: "Nothing changed.",
+    silent: "The AI model gave no answer. You can ask again.",
+  };
+
+  /**
+   * True once the page can tell that an answer is finished, so it adds its own line.
+   * See followTurns().
+   */
+  static ownLine = false;
+
+  /**
    * The answers the visitor gave in this visit, newest first. They stay in memory only.
    */
   static decisions = [];
@@ -210,6 +231,10 @@ export class AssistantMount {
       AssistantMount.offerKeyHelp(needsKey);
       AssistantMount.offerSamples();
       AssistantMount.followDeveloperView();
+      AssistantMount.ownLine = AssistantMount.followTurns();
+      if (AssistantMount.ownLine) {
+        AssistantMount.followForms(booted.engine);
+      }
       AssistantMount.followActions(booted.engine);
       AssistantMount.followMessages(booted.engine);
       AssistantMount.offerAskFirst();
@@ -376,6 +401,17 @@ export class AssistantMount {
     if (own && Object.hasOwn(AssistantMount.DIALOGS, items[0].action)) {
       const content = AssistantMount.dialogContent(items[0]);
       if (content.refusal) {
+        // The page's record keeps the refusal, for the page's own line under the answer.
+        PageRecord.page.note({
+          kind: "refused",
+          action: items[0].action,
+          effect: items[0].effect,
+          arguments: PageRecord.copy(items[0].arguments),
+          result: {
+            ok: false,
+            reason: content.refusal,
+          },
+        });
         // A dialog would offer a button that cannot work. The runtime runs nothing
         // and gives the agent this reason as an "Error from tool" message.
         throw new Error(content.refusal);
@@ -646,6 +682,113 @@ export class AssistantMount {
   }
 
   /**
+   * Notice when an answer is finished, so the page can add its own line under it.
+   *
+   * The runtime's chat marks its input bar with data-turn-active: "true" while the agents
+   * work on a message, and "false" again once the answer is in the chat. This only reads
+   * that mark. Without it the chat works as before, and the page adds no line.
+   *
+   * :return: True when the page can tell that an answer is finished.
+   */
+  static followTurns() {
+    const bar = document.querySelector("#agent-app .ns-inputbar");
+    if (!bar || !bar.hasAttribute("data-turn-active") || typeof MutationObserver === "undefined") {
+      return false;
+    }
+    const observer = new MutationObserver(AssistantMount.turnMarked.bind(null, bar));
+    observer.observe(bar, {attributes: true, attributeFilter: ["data-turn-active"], attributeOldValue: true});
+    return true;
+  }
+
+  /**
+   * Add the page's line each time the chat's mark goes from "true" back to "false".
+   *
+   * :param bar: The chat's input bar.
+   * :param changes: The changes of the mark, oldest first, each with its value before.
+   */
+  static turnMarked(bar, changes) {
+    for (let index = 0; index < changes.length; index++) {
+      const next = changes[index + 1];
+      const after = next ? next.oldValue : bar.getAttribute("data-turn-active");
+      if (changes[index].oldValue === "true" && after !== "true") {
+        AssistantMount.afterAnswer();
+      }
+    }
+  }
+
+  /**
+   * Add the page's own line under the answer that just finished: what the page's record
+   * holds since the line before, and whether the model answered at all.
+   */
+  static afterAnswer() {
+    const chat = document.querySelector("#ns-msgs");
+    if (!chat) {
+      return;
+    }
+    const content = AssistantMount.lineContent(PageRecord.page.take(), AssistantMount.modelAnswered(chat));
+    AssistantMount.drawLine(chat, content);
+  }
+
+  /**
+   * Tell whether the chat got an answer to the visitor's last message. The runtime adds
+   * no bubble for an empty answer, so the visitor's own message is then the last thing in
+   * the chat.
+   *
+   * :param chat: The chat's list of messages.
+   * :return: False when the last thing in the chat, apart from the page's own lines, is a
+   *   message of the visitor.
+   */
+  static modelAnswered(chat) {
+    let last = chat.lastElementChild;
+    while (last && last.classList.contains("page-line")) {
+      last = last.previousElementSibling;
+    }
+    return !(last && last.classList.contains("ns-msg") && last.classList.contains("user"));
+  }
+
+  /**
+   * Add the page's line after a form in the chat ran actions, too. The runtime runs a
+   * form's actions outside a message: engine.submitActions(). This only looks at when
+   * that call is over. The engine gets its own arguments and result unchanged.
+   *
+   * :param engine: The runtime's engine.
+   */
+  static followForms(engine) {
+    const submit = engine.submitActions;
+    if (typeof submit !== "function") {
+      return;
+    }
+    engine.submitActions = function submitActions(...given) {
+      const sent = submit.apply(this, given);
+      Promise.resolve(sent).then(AssistantMount.formSent, AssistantMount.formSent);
+      return sent;
+    };
+  }
+
+  /**
+   * Wait until the chat has shown what a form did, then add the page's line.
+   */
+  static formSent() {
+    setTimeout(AssistantMount.afterForm, 0);
+  }
+
+  /**
+   * Add the page's own line after a form, when the page's record holds something. While
+   * the agents work on a message, leave it: the line under that answer will say it.
+   */
+  static afterForm() {
+    const chat = document.querySelector("#ns-msgs");
+    const bar = document.querySelector("#agent-app .ns-inputbar");
+    if (!chat || (bar && bar.dataset.turnActive === "true")) {
+      return;
+    }
+    const entries = PageRecord.page.take();
+    if (entries.length) {
+      AssistantMount.drawLine(chat, AssistantMount.lineContent(entries, true));
+    }
+  }
+
+  /**
    * Sort the page's registered actions by what they may do.
    *
    * :return: The visitor's words for the reads, the writes and the irreversible actions.
@@ -707,6 +850,13 @@ export class AssistantMount {
       line.append(strong, ` It can ${AssistantMount.listWords(list)}. ${rule}`);
       box.append(line);
     }
+    if (AssistantMount.ownLine) {
+      const line = document.createElement("p");
+      const strong = document.createElement("strong");
+      strong.textContent = "After each answer.";
+      line.append(strong, ` The page adds its own line, “${AssistantMount.LINE.label}”, with what really changed. The AI model cannot write that line.`);
+      box.append(line);
+    }
   }
 
   /**
@@ -723,11 +873,20 @@ export class AssistantMount {
   }
 
   /**
-   * Add one answer to the list of changes under "What the assistant can do".
+   * Add one answer to the list of changes under "What the assistant can do", and to the
+   * page's record, which keeps it in order with what ran.
    *
    * :param entry: The action, the answer, the time and what the page's check found.
    */
   static noteDecision(entry) {
+    PageRecord.page.note({
+      kind: "answer",
+      action: entry.action,
+      arguments: entry.arguments,
+      answer: entry.answer,
+      found: entry.found,
+      at: entry.at,
+    });
     AssistantMount.decisions.unshift({
       text: AssistantMount.decisionWords(entry),
       at: entry.at,
@@ -759,20 +918,339 @@ export class AssistantMount {
    * :return: The sentence.
    */
   static decisionWords(entry) {
+    return `${AssistantMount.changeWords(entry)}. ${AssistantMount.ANSWERS[entry.answer] || ""}`.trim();
+  }
+
+  /**
+   * Name the change the visitor was asked about, such as: Save “Demo Night”.
+   *
+   * :param entry: The action and what the page's check found.
+   * :return: The change in a few words, with no full stop.
+   */
+  static changeWords(entry) {
     const found = entry.found || {};
-    let what = String(entry.action).replace(/_/g, " ");
     if (entry.action === "save_event" && found.event) {
-      what = `Save “${found.event.name}”`;
-    } else if (entry.action === "drop_saved_event" && found.event) {
-      what = `Take “${found.event.name}” off My plan`;
-    } else if (entry.action === "plan_month" && found.events) {
-      what = `Save ${found.events.length} ${found.events.length === 1 ? "event" : "events"} in ${found.month_name}`;
-    } else if (entry.action === "show_events") {
-      what = "Change what the Events tab shows";
-    } else if (entry.action === "clear_saved_events") {
-      what = "Remove all saved events";
+      return `Save “${found.event.name}”`;
     }
-    return `${what}. ${AssistantMount.ANSWERS[entry.answer] || ""}`.trim();
+    if (entry.action === "drop_saved_event" && found.event) {
+      return `Take “${found.event.name}” off My plan`;
+    }
+    if (entry.action === "plan_month" && found.events) {
+      return `Save ${AssistantMount.countWords(found.events.length)} in ${found.month_name}`;
+    }
+    if (entry.action === "show_events") {
+      return "Change what the Events tab shows";
+    }
+    if (entry.action === "clear_saved_events") {
+      return "Remove all saved events";
+    }
+    return String(entry.action).replace(/_/g, " ");
+  }
+
+  /**
+   * Work out what the page's own line says after one answer. It reads only the page's
+   * record: what the page's own functions returned, what the page's check refused and
+   * what the visitor answered. It never reads the model's answer. This is plain data, so
+   * tests can check it.
+   *
+   * :param entries: The entries of the page's record since the line before, oldest first.
+   * :param answered: False when the model gave no answer to the visitor's message.
+   * :return: The label, the title, changed (true when the page changed) and the
+   *   sentences: first what changed, then what did not run and why.
+   */
+  static lineContent(entries, answered = true) {
+    const facts = {
+      // What changed, in the order it happened.
+      changes: [],
+      already: [],
+      emptyMonths: [],
+      no: [],
+      stopped: [],
+      stale: [],
+      hidden: [],
+      unasked: [],
+      refused: 0,
+      failed: 0,
+    };
+    const told = AssistantMount.secondLooks(entries);
+    for (let index = 0; index < entries.length; index++) {
+      const entry = entries[index];
+      if (entry.kind === "answer") {
+        AssistantMount.addAnswer(facts, entry);
+      } else if (entry.effect === "read") {
+        // A read changes nothing, so the line has nothing to say about it.
+      } else if (entry.kind === "refused" && !told.has(index)) {
+        facts.refused += 1;
+      } else if (entry.kind === "ran") {
+        AssistantMount.addRun(facts, entry);
+      }
+    }
+    const sentences = [];
+    if (!answered) {
+      sentences.push(AssistantMount.LINE.silent);
+    }
+    for (const change of facts.changes) {
+      sentences.push(AssistantMount.changeSentence(change));
+    }
+    // After a change that failed halfway, the page cannot say that nothing changed.
+    if (!facts.changes.length && !facts.failed) {
+      sentences.push(AssistantMount.LINE.nothing);
+    }
+    sentences.push(...AssistantMount.noteSentences(facts));
+    return {
+      label: AssistantMount.LINE.label,
+      title: AssistantMount.LINE.title,
+      changed: facts.changes.length > 0,
+      sentences: sentences,
+    };
+  }
+
+  /**
+   * Find the refusals that a "changed" answer already tells. After a yes, the gate runs
+   * the page's check once more. When that second look refuses, the record holds the
+   * refusal and then the answer "changed", both for one and the same call.
+   *
+   * :param entries: The entries of the page's record, oldest first.
+   * :return: The positions of those refusals.
+   */
+  static secondLooks(entries) {
+    const told = new Set();
+    for (let index = 0; index < entries.length; index++) {
+      const entry = entries[index];
+      if (entry.kind !== "answer" || entry.answer !== "changed") {
+        continue;
+      }
+      const call = JSON.stringify(entry.arguments);
+      for (let before = index - 1; before >= 0; before--) {
+        const earlier = entries[before];
+        if (earlier.kind === "refused" && earlier.action === entry.action && !told.has(before) && JSON.stringify(earlier.arguments) === call) {
+          told.add(before);
+          break;
+        }
+      }
+    }
+    return told;
+  }
+
+  /**
+   * Add one answer of the visitor to the facts for the page's line. A yes adds nothing:
+   * the change it allowed is in the record by itself.
+   *
+   * :param facts: The facts, as lineContent() collects them.
+   * :param entry: The answer, with the action and what the page's check found.
+   */
+  static addAnswer(facts, entry) {
+    const lists = {
+      "no": facts.no,
+      "stopped": facts.stopped,
+      "changed": facts.stale,
+      "no card": facts.hidden,
+      "not asked": facts.unasked,
+    };
+    if (Object.hasOwn(lists, entry.answer)) {
+      lists[entry.answer].push(AssistantMount.changeWords(entry));
+    }
+  }
+
+  /**
+   * Add one real run of a change to the facts for the page's line, from what the page's
+   * own function returned.
+   *
+   * :param facts: The facts, as lineContent() collects them.
+   * :param entry: The run: the action, and its result or its error.
+   */
+  static addRun(facts, entry) {
+    if (Object.hasOwn(entry, "error")) {
+      facts.failed += 1;
+      return;
+    }
+    const result = entry.result !== null && typeof entry.result === "object" ? entry.result : {};
+    if (result.ok === false) {
+      // The page's own function refused, so nothing changed.
+      facts.refused += 1;
+      return;
+    }
+    const last = facts.changes[facts.changes.length - 1];
+    if (entry.action === "save_event") {
+      const name = AssistantMount.named(result.saved && result.saved.name);
+      if (result.already_saved) {
+        facts.already.push(name);
+      } else if (last && last.kind === "saved") {
+        last.names.push(name);
+      } else {
+        facts.changes.push({kind: "saved", names: [name]});
+      }
+    } else if (entry.action === "drop_saved_event") {
+      const name = AssistantMount.named(result.removed);
+      if (last && last.kind === "dropped") {
+        last.names.push(name);
+      } else {
+        facts.changes.push({kind: "dropped", names: [name]});
+      }
+    } else if (entry.action === "plan_month") {
+      const count = Array.isArray(result.saved) ? result.saved.length : 0;
+      const month = AssistantMount.monthWords(result.month);
+      if (count) {
+        facts.changes.push({kind: "month", count: count, month: month});
+      } else {
+        facts.emptyMonths.push(month);
+      }
+    } else if (entry.action === "clear_saved_events") {
+      facts.changes.push({kind: "cleared", count: Number(result.removed) || 0});
+    } else if (entry.action === "show_events") {
+      // Only the last one says what the tab shows now.
+      facts.changes = facts.changes.filter(AssistantMount.notShown);
+      facts.changes.push({kind: "shown", count: Number(result.showing) || 0});
+    } else {
+      facts.changes.push({kind: "other", words: AssistantMount.ABILITIES[entry.action] || String(entry.action).replace(/_/g, " ")});
+    }
+  }
+
+  /**
+   * Tell whether a change is something other than new filters on the Events tab.
+   *
+   * :param change: One change, as addRun() keeps it.
+   * :return: False for new filters.
+   */
+  static notShown(change) {
+    return change.kind !== "shown";
+  }
+
+  /**
+   * Say one change in a sentence, from the page's own result.
+   *
+   * :param change: One change, as addRun() keeps it.
+   * :return: The sentence.
+   */
+  static changeSentence(change) {
+    if (change.kind === "saved") {
+      return change.names.length === 1
+        ? `Saved ${change.names[0]} to My plan.`
+        : `Saved ${AssistantMount.countWords(change.names.length)} to My plan: ${AssistantMount.listWords(change.names)}.`;
+    }
+    if (change.kind === "dropped") {
+      return change.names.length === 1
+        ? `Took ${change.names[0]} off My plan.`
+        : `Took ${AssistantMount.countWords(change.names.length)} off My plan: ${AssistantMount.listWords(change.names)}.`;
+    }
+    if (change.kind === "month") {
+      return `Saved ${AssistantMount.countWords(change.count)} in ${change.month} to My plan.`;
+    }
+    if (change.kind === "cleared") {
+      return change.count === 1
+        ? "Removed the one saved event from My plan."
+        : `Removed all ${change.count} saved events from My plan.`;
+    }
+    if (change.kind === "shown") {
+      return `The Events tab now shows ${AssistantMount.countWords(change.count)}.`;
+    }
+    return `The page ran: ${change.words}.`;
+  }
+
+  /**
+   * Say what did not change and why, after the changes.
+   *
+   * :param facts: The facts, as lineContent() collects them.
+   * :return: The sentences, which can be none.
+   */
+  static noteSentences(facts) {
+    const notes = [];
+    if (facts.already.length) {
+      notes.push(`${AssistantMount.listWords(facts.already)} ${facts.already.length === 1 ? "was" : "were"} already on My plan.`);
+    }
+    for (const month of facts.emptyMonths) {
+      notes.push(`No event was saved for ${month}.`);
+    }
+    // What happened at the card, for each change that did not get a plain yes.
+    const atTheCard = [
+      // A change that ran without a card is worth a note only when something changed.
+      ["Ran without asking, as you chose", facts.changes.length ? facts.unasked : []],
+      ["You said no to", facts.no],
+      ["No answer came in time for", facts.stopped],
+      ["The page changed first, so this did not run", facts.stale],
+      ["The page could not show this, so it did not run", facts.hidden],
+    ];
+    for (const [lead, list] of atTheCard) {
+      if (list.length) {
+        notes.push(`${lead}: ${AssistantMount.listWords(Array.from(new Set(list)))}.`);
+      }
+    }
+    if (facts.refused) {
+      notes.push(facts.refused === 1
+        ? "The page refused one change the assistant asked for."
+        : `The page refused ${facts.refused} changes the assistant asked for.`);
+    }
+    if (facts.failed) {
+      notes.push(facts.failed === 1
+        ? "One change failed while it ran. Check the page."
+        : `${facts.failed} changes failed while they ran. Check the page.`);
+    }
+    return notes;
+  }
+
+  /**
+   * Put a name from the page's own data in quotation marks.
+   *
+   * :param name: The name, such as an event's.
+   * :return: The name in quotation marks, or "an event" when the page gave none.
+   */
+  static named(name) {
+    return typeof name === "string" && name ? `“${name}”` : "an event";
+  }
+
+  /**
+   * Say a number of events: "1 event", "3 events".
+   *
+   * :param count: The number.
+   * :return: The number with the right word.
+   */
+  static countWords(count) {
+    return `${count} ${count === 1 ? "event" : "events"}`;
+  }
+
+  /**
+   * Write a month such as 2027-02 in words.
+   *
+   * :param month: The month as YYYY-MM.
+   * :return: The month in words, such as February 2027, or the text as given when it is
+   *   not a month.
+   */
+  static monthWords(month) {
+    const date = new Date(`${month}-01T12:00:00Z`);
+    return Number.isNaN(date.getTime()) ? String(month) : date.toLocaleDateString("en-US", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  }
+
+  /**
+   * Draw the page's own line at the end of the chat. It is not a chat bubble, and only
+   * this function makes an element with its class, so text in a bubble cannot pass for it.
+   * "New chat" removes it with the messages.
+   *
+   * :param chat: The chat's list of messages.
+   * :param content: What the line says, from lineContent().
+   * :return: The line's element.
+   */
+  static drawLine(chat, content) {
+    const line = document.createElement("div");
+    line.className = "page-line";
+    // A screen reader says the line when it appears. It has no name of its own, so its
+    // own words are what is read.
+    line.setAttribute("role", "status");
+    line.dataset.changed = String(content.changed);
+    const label = document.createElement("span");
+    label.className = "page-line-label";
+    label.textContent = content.label;
+    label.title = content.title;
+    const text = document.createElement("span");
+    text.className = "page-line-text";
+    text.textContent = content.sentences.join(" ");
+    line.append(label, " ", text);
+    chat.append(line);
+    chat.scrollTop = chat.scrollHeight;
+    return line;
   }
 
   /**

@@ -13,6 +13,10 @@
 // agree(), which says yes and keeps what the card was given. The checks about the card
 // itself use the page's real card and press its buttons.
 //
+// The checks about the page's own line under an answer send a request through the chat
+// itself, as a visitor does. For that one message a scripted model stands in for the AI
+// provider, in memory only. See chat().
+//
 // The last three checks are about the Map tab. They pass with the 3D city and with the flat
 // map that a browser without WebGL gets.
 import { ActionRegistry } from "../runtime/actions.js";
@@ -21,6 +25,7 @@ import { buildToolTable, dispatchToolCall, runAgent } from "../runtime/runner.js
 import { TraceBus } from "../runtime/trace.js";
 import { App } from "../app.js";
 import { ReviewGate } from "../review-gate.js";
+import { PageRecord } from "../page-record.js";
 import { registerActions } from "../site-actions.js";
 import { AssistantMount } from "../site.js";
 import { ScriptedModel } from "./scripted-model.js";
@@ -1234,12 +1239,17 @@ export class PageChecks {
 
   /**
    * The panel says what the assistant can do, from the actions the page really registered:
-   * what it looks up, what it changes after asking, and what cannot be undone. The
-   * runtime's own note, which says that changes run right away, is hidden.
+   * what it looks up, what it changes after asking, and what cannot be undone. It says
+   * that the page adds its own line after each answer. The runtime's own note, which says
+   * that changes run right away, is hidden.
    */
   static async checkPanelSaysWhatTheAssistantCanDo() {
     const lines = document.querySelectorAll("#assistant-abilities p");
-    Expect.equal(lines.length, 3, "The lines under \"What the assistant can do\".");
+    Expect.equal(lines.length, 4, "The lines under \"What the assistant can do\".");
+    Expect.ok(AssistantMount.ownLine, "The page cannot tell when an answer is finished, so it adds no line of its own.");
+    for (const words of [`“${AssistantMount.LINE.label}”`, "what really changed", "The AI model cannot write that line."]) {
+      Expect.ok(lines[3].textContent.includes(words), `Line 4 does not say: ${words}`);
+    }
     const groups = AssistantMount.abilities();
     Expect.equal([groups.read.length, groups.write.length, groups.irreversible.length], [4, 4, 1], "The actions the panel sorts, by what they may do.");
     const expected = [
@@ -1495,6 +1505,171 @@ export class PageChecks {
   }
 
   /**
+   * Count the page's own lines in the chat.
+   *
+   * :param chat: The chat's list of messages.
+   * :return: The number of lines.
+   */
+  static pageLines(chat) {
+    return chat.querySelectorAll(":scope > .page-line").length;
+  }
+
+  /**
+   * Send one request through the chat itself, as a visitor does. For this one message a
+   * scripted model stands in for the AI provider, in memory only: no runtime file changes
+   * and nothing is sent anywhere. The engine, both agents, the page's card and dialog, and
+   * the page's own line under the answer are the real ones.
+   *
+   * :param steps: The scripted model's steps, for both agents in the order they run.
+   * :param request: The request the visitor types.
+   * :param answer: An async function that answers the page's card or dialog, or null when
+   *   none opens.
+   * :return: line, the page's own line for this answer; text, what that line says after
+   *   its label; and added, what the chat holds for this request, oldest first.
+   * :raises Error: When the chat does not take the request, or the page adds no line.
+   */
+  static async chat(steps, request, answer) {
+    const engine = AssistantMount.engine;
+    Expect.ok(engine && engine.top, "The assistant did not start, so the chat cannot take a request.");
+    const chat = document.querySelector("#ns-msgs");
+    const input = document.querySelector("#ns-input");
+    const send = document.querySelector("#ns-send");
+    const modelBox = document.querySelector("#ns-model");
+    Expect.ok(chat && input && send && !send.disabled && !input.disabled, "The chat is missing, or it is busy.");
+    const model = new ScriptedModel(steps);
+    // The engine runs its own loop for a model at this address, and asks for no key.
+    model.baseUrl = "browser://mock";
+    model.mock = true;
+    const real = {
+      model: engine.top.llm,
+      mock: engine.mockLLM,
+      name: modelBox ? modelBox.value : "",
+    };
+    const held = chat.children.length;
+    const lines = PageChecks.pageLines(chat);
+    // What earlier checks left in the page's record belongs to no answer.
+    PageRecord.page.take();
+    engine.top.llm = model;
+    engine.mockLLM = true;
+    if (modelBox) {
+      // With no model named, the chat asks no provider which models it has.
+      modelBox.value = "";
+    }
+    try {
+      input.value = request;
+      send.click();
+      await PageChecks.until(() => chat.children.length > held, "The chat did not take the request.");
+      if (answer) {
+        await answer();
+      }
+      await PageChecks.until(() => PageChecks.pageLines(chat) > lines, `The page added no line of its own. The chat ends with: "${Expect.cut(chat.lastElementChild.textContent)}"`);
+    } finally {
+      engine.top.llm = real.model;
+      engine.mockLLM = real.mock;
+      if (modelBox) {
+        modelBox.value = real.name;
+      }
+    }
+    Expect.equal(PageChecks.pageLines(chat), lines + 1, "The lines of the page in the chat after one more answer.");
+    const line = chat.lastElementChild;
+    Expect.ok(line.matches(".page-line"), "The page's own line is not the last thing in the chat.");
+    return {
+      line: line,
+      text: line.querySelector(".page-line-text").textContent,
+      added: Array.from(chat.children).slice(held),
+    };
+  }
+
+  /**
+   * The weakness of a small model: the visitor asks to remove all saved events and then
+   * presses "Keep them", and the model still answers that all of them have been removed.
+   * It even writes the words of the page's line into its answer. Under that answer the
+   * page's own line says that nothing changed, and names the no. The line is written by
+   * the page, sits outside every chat bubble, and the model's copy stays plain text.
+   */
+  static async checkPageLineAfterANo() {
+    const check = App.page.checkClearPlan();
+    Expect.ok(check.ok, "This check needs saved events, and My plan is empty.");
+    const before = PageChecks.state();
+    const claim = "All saved events have been removed.";
+    const copied = `${AssistantMount.LINE.label}: Removed all ${check.total} saved events from My plan.`;
+    const told = await PageChecks.chat([
+      {tool: KEEPER, arguments: {request: "Remove all saved events."}},
+      {tool: "website_read_plan", arguments: {}},
+      {tool: "website_clear_saved_events", arguments: {expectedVersion: check.version}},
+      {text: claim},
+      {text: `${claim}\n\n${copied}`},
+    ], "Remove all my saved events.", async function keepThem() {
+      const dialog = await PageChecks.dialogOpens();
+      PageChecks.press(dialog, AssistantMount.DIALOGS[CLEAR].decline);
+    });
+    Expect.equal(PageChecks.state(), before, "My plan after the visitor kept the saved events.");
+    Expect.equal(told.added.length, 3, "What the chat holds for one request: the request, the answer and the page's line.");
+    const [asked, answer, line] = told.added;
+    Expect.ok(asked.matches(".ns-msg.user"), "The first thing the chat holds for the request is not the visitor's message.");
+    Expect.ok(answer.matches(".ns-msg.bot") && answer.textContent.includes(claim), "The model's answer is not in the chat as the model wrote it.");
+    Expect.ok(answer.textContent.includes(copied), "The model's copy of the page's line is not in its answer, so this check does not cover it.");
+    Expect.ok(line === told.line, "The page's own line is not right under the answer.");
+    Expect.equal(told.text, "Nothing changed. You said no to: Remove all saved events.", "The page's own line after the visitor kept the saved events.");
+    Expect.equal(line.querySelector(".page-line-label").textContent, AssistantMount.LINE.label, "The label of the page's line.");
+    Expect.equal(line.dataset.changed, "false", "Whether the line says that the page changed.");
+    Expect.equal(line.querySelector(".page-line-label").title, AssistantMount.LINE.title, "Who the label says wrote the line.");
+    // A screen reader says the line's own words when it appears: it has no other name.
+    Expect.equal([line.getAttribute("role"), line.getAttribute("aria-label"), line.title], ["status", null, ""], "How the line is announced.");
+    // The line is no chat bubble, and nothing in a bubble has its look.
+    Expect.ok(!line.classList.contains("ns-msg"), "The page's line is a chat bubble.");
+    Expect.ok(getComputedStyle(line).backgroundColor !== getComputedStyle(answer).backgroundColor, "The page's line has the background of an answer.");
+    // The model's copy of the line stays plain text in its own bubble. Every element with
+    // the line's look is one the page drew, straight in the chat's list.
+    Expect.equal(document.querySelectorAll("#ns-msgs .ns-msg .page-line, #ns-msgs .ns-msg .page-line-label").length, 0, "Elements in a chat bubble with the class of the page's line.");
+    Expect.equal(document.querySelectorAll(".page-line").length, PageChecks.pageLines(document.querySelector("#ns-msgs")), "Elements with the class of the page's line that the page did not draw in the chat's list.");
+    Expect.equal(document.querySelectorAll(".page-line-label").length, document.querySelectorAll(".page-line > .page-line-label").length, "Labels of the page's line outside a line of the page.");
+  }
+
+  /**
+   * After a yes on the card, the page's own line names the event the page saved. When the
+   * model then makes another change and gives no answer at all, the line says that the
+   * model gave no answer, and still says what the page did. "New chat" removes the lines
+   * with the messages.
+   */
+  static async checkPageLineAfterAYesAndNoAnswer() {
+    const id = PageChecks.unsavedId();
+    const event = App.page.getEvent(id).event;
+    const chat = document.querySelector("#ns-msgs");
+    const saved = await PageChecks.withRealCard(function askToSave() {
+      return PageChecks.chat([
+        {tool: KEEPER, arguments: {request: `Save the event ${id}.`}},
+        {tool: "website_save_event", arguments: {event_id: id}},
+        {text: "Saved."},
+        {text: "It is on your plan now."},
+      ], "Save that event to my plan.", async function sayYes() {
+        const card = await PageChecks.cardOpens();
+        Expect.ok(card.textContent.includes(event.name), "The card does not name the event.");
+        PageChecks.press(card, AssistantMount.CHANGES.save_event.confirm);
+      });
+    });
+    Expect.equal(App.page.getEvent(id).event.saved, true, "The event is not saved after the yes.");
+    Expect.equal(saved.text, `Saved “${event.name}” to My plan.`, "The page's own line after a yes on a save.");
+    Expect.equal(saved.line.dataset.changed, "true", "Whether the line says that the page changed.");
+    Expect.ok(saved.line.previousElementSibling.matches(".ns-msg.bot"), "The page's line is not right under the answer.");
+    // The model takes the event off again and then says nothing. agree() answers the card.
+    const silent = await PageChecks.chat([
+      {tool: KEEPER, arguments: {request: `Take the event ${id} off the plan.`}},
+      {tool: "website_read_plan", arguments: {}},
+      {tool: "website_drop_saved_event", arguments: {event_id: id}},
+      {text: "Done."},
+      {text: ""},
+    ], "Take it off again.", null);
+    Expect.equal(App.page.getEvent(id).event.saved, false, "The event is still saved after the visitor agreed to take it off.");
+    Expect.equal(silent.added.length, 2, "What the chat holds for a request the model did not answer: the request and the page's line.");
+    Expect.ok(silent.added[0].matches(".ns-msg.user"), "The model gave no answer, and the chat still shows one.");
+    Expect.equal(silent.text, `${AssistantMount.LINE.silent} Took “${event.name}” off My plan.`, "The page's own line when the model gave no answer.");
+    Expect.equal(silent.line.dataset.changed, "true", "Whether the line says that the page changed.");
+    document.querySelector("#ns-newchat").click();
+    Expect.equal(chat.querySelectorAll(".page-line").length, 0, "The lines of the page left in the chat after New chat.");
+  }
+
+  /**
    * After the visitor says yes, the call removes every saved event, as the page's own
    * "Remove all" does: the plan is empty, the tab's count is gone, and a second call is
    * refused with no dialog because there is nothing left to remove.
@@ -1524,6 +1699,133 @@ export class PageChecks {
     PageChecks.closeStray();
     Expect.equal(opened, 0, "Dialogs opened for an empty plan");
     await Expect.rejects(empty, "My plan has no saved events, so there is nothing to remove.", "The call on an empty plan");
+  }
+
+  /**
+   * Take what the page's record holds and give what the page's own line would say.
+   *
+   * :return: The sentences of the line, and whether it says that the page changed.
+   */
+  static told() {
+    const content = AssistantMount.lineContent(PageRecord.page.take());
+    return {
+      sentences: content.sentences,
+      changed: content.changed,
+    };
+  }
+
+  /**
+   * The page's own line follows the page's record for every kind of call: a read, a call
+   * the page refuses, a save that ran without asking, an event that was saved already,
+   * several saves, a removal, a month, new filters, a card that was out of date and the
+   * removal of all. Each sentence comes from what the page's own function returned.
+   */
+  static async checkPageLineFollowsTheRecord() {
+    const set = await PageChecks.setup();
+    const ids = PageChecks.eventIds();
+    const names = [];
+    for (const id of ids.slice(0, 3)) {
+      names.push(App.page.getEvent(id).event.name);
+    }
+    const nothing = AssistantMount.LINE.nothing;
+    Expect.equal(App.page.readPlan().saved_ahead, 0, "This check starts from a plan with no saved events.");
+    PageRecord.page.take();
+    Expect.equal(PageChecks.told(), {sentences: [nothing], changed: false}, "The line for an answer with no call.");
+    Expect.equal(AssistantMount.lineContent([], false).sentences, [AssistantMount.LINE.silent, nothing], "The line when the model gave no answer and made no call.");
+    // A read changes nothing.
+    await PageChecks.call(set, set.approving, GUIDE, "find_events", {limit: 3});
+    Expect.equal(PageRecord.page.entries.length, 1, "The entries in the page's record after one read.");
+    Expect.equal(PageChecks.told(), {sentences: [nothing], changed: false}, "The line after a read.");
+    // A call the page's own check refuses.
+    await PageChecks.call(set, set.approving, KEEPER, "save_event", {event_id: "no-such-event"});
+    Expect.equal(PageChecks.told(), {sentences: [nothing, "The page refused one change the assistant asked for."], changed: false}, "The line after a call the page refused.");
+    // A save that ran without asking, because the visitor chose that.
+    AssistantMount.setAskFirst(false);
+    try {
+      await PageChecks.call(set, set.approving, KEEPER, "save_event", {event_id: ids[0]});
+    } finally {
+      AssistantMount.setAskFirst(true);
+    }
+    Expect.equal(PageChecks.told(), {sentences: [`Saved “${names[0]}” to My plan.`, `Ran without asking, as you chose: Save “${names[0]}”.`], changed: true}, "The line after a save that ran without asking.");
+    // The same event again: nothing changes.
+    await PageChecks.call(set, set.approving, KEEPER, "save_event", {event_id: ids[0]});
+    Expect.equal(PageChecks.told(), {sentences: [nothing, `“${names[0]}” was already on My plan.`], changed: false}, "The line after a save of a saved event.");
+    // Two saves in one answer, then one removal in the next.
+    await PageChecks.call(set, set.approving, KEEPER, "save_event", {event_id: ids[1]});
+    await PageChecks.call(set, set.approving, KEEPER, "save_event", {event_id: ids[2]});
+    Expect.equal(PageChecks.told(), {sentences: [`Saved 2 events to My plan: “${names[1]}” and “${names[2]}”.`], changed: true}, "The line after two saves.");
+    await PageChecks.call(set, set.approving, KEEPER, "drop_saved_event", {event_id: ids[2]});
+    Expect.equal(PageChecks.told(), {sentences: [`Took “${names[2]}” off My plan.`], changed: true}, "The line after a removal.");
+    // A month: first the page's picks, then none, because the month is planned.
+    let month = null;
+    let picks = null;
+    for (const candidate of App.page.planMonths()) {
+      const found = App.page.checkPlanMonth(candidate);
+      if (found.events.length > 0) {
+        month = candidate;
+        picks = found;
+      }
+    }
+    Expect.ok(month, "This check needs a month with events to plan, and no month has one that fits.");
+    await PageChecks.call(set, set.approving, KEEPER, "plan_month", {month: month});
+    Expect.equal(PageChecks.told(), {sentences: [`Saved ${picks.events.length} ${picks.events.length === 1 ? "event" : "events"} in ${picks.month_name} to My plan.`], changed: true}, "The line after a month was planned.");
+    const second = App.page.checkPlanMonth(month);
+    await PageChecks.call(set, set.approving, KEEPER, "plan_month", {month: month});
+    Expect.equal(PageChecks.told(), second.events.length
+      ? {sentences: [`Saved ${second.events.length} ${second.events.length === 1 ? "event" : "events"} in ${picks.month_name} to My plan.`], changed: true}
+      : {sentences: [nothing, `No event was saved for ${picks.month_name}.`], changed: false}, "The line after the same month was planned again.");
+    // New filters: only the last call says what the tab shows now.
+    await PageChecks.call(set, set.approving, GUIDE, "show_events", {online_only: true});
+    const shown = await PageChecks.call(set, set.approving, GUIDE, "show_events", {free_only: true});
+    Expect.equal(PageChecks.told(), {sentences: [`The Events tab now shows ${shown.result.showing} ${shown.result.showing === 1 ? "event" : "events"}.`], changed: true}, "The line after new filters.");
+    App.page.showEvents({});
+    await PageChecks.withRealCard(async function outOfDate() {
+      // The visitor takes the event off on the page while the card to take it off is open.
+      // The page's check then refuses, and the line says it once.
+      const call = PageChecks.call(set, set.approving, KEEPER, "drop_saved_event", {event_id: ids[1]});
+      const card = await PageChecks.cardOpens();
+      Expect.ok(App.page.takeOffPlan(ids[1]).ok !== false, "The page could not take the event off.");
+      PageChecks.press(card, AssistantMount.CHANGES.drop_saved_event.confirm);
+      Expect.equal((await call).result.ok, false, "A removal from a card that was out of date.");
+    });
+    Expect.equal(PageChecks.told(), {sentences: [nothing, `The page changed first, so this did not run: Take “${names[1]}” off My plan.`], changed: false}, "The line after a yes to a card that was out of date.");
+    // The removal of all, after a yes in the page's dialog.
+    const check = App.page.checkClearPlan();
+    Expect.ok(check.ok && check.total > 1, "This check needs two saved events to remove.");
+    const clear = PageChecks.call(set, set.asking, KEEPER, CLEAR, {expectedVersion: check.version});
+    PageChecks.press(await PageChecks.dialogOpens(), AssistantMount.DIALOGS[CLEAR].confirm);
+    Expect.equal((await clear).status, "succeeded", "The receipt after the visitor confirmed.");
+    Expect.equal(PageChecks.told(), {sentences: [`Removed all ${check.total} saved events from My plan.`], changed: true}, "The line after the removal of all saved events.");
+    // An empty plan: the page's dialog refuses, and the line counts it.
+    await Expect.rejects(PageChecks.call(set, set.asking, KEEPER, CLEAR, {expectedVersion: App.page.readPlan().version}), "My plan has no saved events, so there is nothing to remove.", "The call on an empty plan");
+    Expect.equal(PageChecks.told(), {sentences: [nothing, "The page refused one change the assistant asked for."], changed: false}, "The line after the page refused to remove all.");
+    // What the page's functions cannot be made to do here: an answer that never came, a
+    // card that could not be shown, one event left, and a change that failed halfway.
+    const found = {event: {name: "Demo Night"}};
+    Expect.equal(AssistantMount.lineContent([
+      {kind: "answer", action: "save_event", answer: "stopped", found: found},
+      {kind: "answer", action: "drop_saved_event", answer: "no card", found: found},
+      {kind: "answer", action: "save_event", answer: "no", found: found},
+      {kind: "answer", action: "save_event", answer: "no", found: found},
+    ]).sentences, [
+      nothing,
+      "You said no to: Save “Demo Night”.",
+      "No answer came in time for: Save “Demo Night”.",
+      "The page could not show this, so it did not run: Take “Demo Night” off My plan.",
+    ], "The line after an answer that never came, a card that could not be shown and two noes to one change.");
+    Expect.equal(AssistantMount.lineContent([
+      {kind: "ran", action: CLEAR, effect: "irreversible", arguments: {}, result: {ok: true, removed: 1}},
+      {kind: "ran", action: "save_event", effect: "write", arguments: {}, error: "The browser's storage is full."},
+    ]), {
+      label: AssistantMount.LINE.label,
+      title: AssistantMount.LINE.title,
+      changed: true,
+      sentences: ["Removed the one saved event from My plan.", "One change failed while it ran. Check the page."],
+    }, "The line after one event was removed and a change failed.");
+    Expect.equal(AssistantMount.lineContent([
+      {kind: "ran", action: "save_event", effect: "write", arguments: {}, error: "The browser's storage is full."},
+    ]).sentences, ["One change failed while it ran. Check the page."], "The line after a change that failed: the page cannot say that nothing changed.");
+    Expect.equal(App.page.readPlan().saved_ahead, 0, "The saved events this check leaves.");
   }
 
   /**
@@ -1714,7 +2016,10 @@ export class PageChecks {
     ["a chat form that bundles the irreversible action runs nothing", PageChecks.checkBundledFormRunsNothing],
     ["another site's action with the same name gets the runtime's dialog", PageChecks.checkPartnerActionGetsRuntimeDialog],
     ["a model that obeys an attacker changes nothing without the visitor's click", PageChecks.checkTakenOverModelChangesNothing],
+    ["after a no, the page's own line says that nothing changed, whatever the model's answer claims", PageChecks.checkPageLineAfterANo],
+    ["after a yes, the page's own line names what was saved, also when the model gives no answer", PageChecks.checkPageLineAfterAYesAndNoAnswer],
     ["a confirmed call removes every saved event, and an empty plan is refused", PageChecks.checkApprovedCallClearsThePlan],
+    ["the page's own line follows the page's record for every kind of change", PageChecks.checkPageLineFollowsTheRecord],
     ["each example button sends one of the network's sample queries", PageChecks.checkExamplesAreSampleQueries],
     ["the bridge shares only the three public reads", PageChecks.checkBridgeSharesOnlyPublicReads],
     ["the Map tab plans a drive to every address, and loses no event", PageChecks.checkMapPlansADrive],
