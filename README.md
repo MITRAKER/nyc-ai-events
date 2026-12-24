@@ -211,7 +211,7 @@ In a browser that holds a key for this site, the page offers no demo, and those 
 only leave a note.
 
 On the live address, the organizers' conformance check (version 1.0.0) gives **Result:
-PASS**: 26 lines PASS, none FAIL and none WARN (December 23, 2026). Two lines read INFO,
+PASS**: 26 lines PASS, none FAIL and none WARN (December 24, 2026). Two lines read INFO,
 and here is why:
 
 - **P2** needs the checker's own model key. Without one it skips the request to a real
