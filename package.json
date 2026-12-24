@@ -10,8 +10,8 @@
   },
   "scripts": {
     "start": "node tools/serve.mjs",
-    "test": "node tools/hosting.mjs --check && node --test tests/events-core.test.mjs tests/review-gate.test.mjs tests/page-record.test.mjs tests/hosting.test.mjs tests/runtime.test.mjs tests/city-model.test.mjs && node tests/run-page-checks.mjs",
-    "test:unit": "node --test tests/events-core.test.mjs tests/review-gate.test.mjs tests/page-record.test.mjs tests/hosting.test.mjs tests/runtime.test.mjs tests/city-model.test.mjs",
+    "test": "node tools/hosting.mjs --check && node --test tests/events-core.test.mjs tests/review-gate.test.mjs tests/page-record.test.mjs tests/demo-model.test.mjs tests/hosting.test.mjs tests/runtime.test.mjs tests/city-model.test.mjs && node tests/run-page-checks.mjs",
+    "test:unit": "node --test tests/events-core.test.mjs tests/review-gate.test.mjs tests/page-record.test.mjs tests/demo-model.test.mjs tests/hosting.test.mjs tests/runtime.test.mjs tests/city-model.test.mjs",
     "test:page": "node tests/run-page-checks.mjs",
     "hosting": "node tools/hosting.mjs"
   }

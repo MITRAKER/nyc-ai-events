@@ -79,7 +79,7 @@ test("only the public files may be read by other sites", async function cors() {
     assert.equal(response.status, 200, path);
     assert.equal(response.headers.get(CORS), "*", path);
   }
-  for (const path of ["/", "/index.html", "/app.js", "/site.js", "/review-gate.js", "/page-record.js", "/events-data.js", "/bridge/action-bridge.html", "/runtime/index.js"]) {
+  for (const path of ["/", "/index.html", "/app.js", "/site.js", "/review-gate.js", "/page-record.js", "/demo-model.js", "/events-data.js", "/bridge/action-bridge.html", "/runtime/index.js"]) {
     const response = await fetch(base + path);
     assert.equal(response.status, 200, path);
     assert.equal(response.headers.get(CORS), null, path);

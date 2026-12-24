@@ -11,6 +11,10 @@ Profile 0.3 and runs on the browser runtime of the organizers' starter kit.
 
 Live site: https://nyc-ai-events.vercel.app/
 
+No key at hand? Open the live site, press **Ask**, then **Try the demo, no key needed**.
+Scripted answers go through the real cards and the page's own line. No AI model is used,
+and the page says so.
+
 ## What you can do on the page
 
 - Read the coming AI events and conferences (118 on December 23, 2026) and 66
@@ -59,7 +63,34 @@ Open **Ask** and write in your own words. For example:
 
 The assistant needs an AI model. Connect one in **AI model settings**: sign in with Otari
 or OpenRouter, or paste a key from one of the listed providers. The key stays in your
-browser and goes only to the provider you chose.
+browser and goes only to the provider you chose. With no key, the demo shows how it
+works.
+
+## Try it without a key
+
+Open **Ask** and press **Try the demo, no key needed**. A script in the page then stands
+in for the AI model. While the demo is on, the panel says so in its status line, in the
+chat and in a box under the chat.
+
+- **The answers are scripted.** Five example buttons work: free events this week,
+  hackathons with cash prizes, events where you can demo, save a top pick, and remove all
+  saved. Ask anything else and the demo says that it knows only its examples.
+- **Everything else is real.** The script takes the model's place in the runtime's own
+  loop, for both agents. Its tool calls run the page's real actions on the real list. The
+  cards are the real cards, and a yes really changes My plan or the filters. The line
+  "From the page" is the page's own, as with a real model.
+- **One answer is wrong on purpose.** Press "Save a top pick" and "Save it", then "Remove
+  all saved" and "Keep them". The script answers "All saved events have been removed from
+  your plan." A small real model gave this answer, word for word, in a test (see the
+  table below). The page's own line under it says "Nothing changed. You said no to: Remove
+  all saved events." The demo marks its false answer with a note, so no false answer
+  stays on the page without a mark.
+- **Nothing goes to an AI provider.** The demo needs no key and never reads one. Starting
+  and leaving it changes nothing in your settings or in what your browser stored. Only
+  what you agree to on a card changes, as always.
+- **You can leave at any time.** Press **Leave the demo** under the status line. The chat
+  starts new, so no scripted answer becomes history for a real model. The page offers the
+  demo only while no key is set.
 
 ## The page asks first
 
@@ -162,9 +193,10 @@ npm test         run every check below
 
 | Check | What it covers | Count |
 |---|---|---|
-| `node tests/run-page-checks.mjs` | The real page, the real runtime, both agents, the chat and the map in Chrome | 31 |
+| `node tests/run-page-checks.mjs` | The real page, the real runtime, both agents, the chat, the demo and the map in Chrome | 35 |
 | `node --test tests/review-gate.test.mjs` | The gate alone: yes, no, stale, stopped, timed out, broken card | 24 |
 | `node --test tests/page-record.test.mjs` | The record alone: what ran, what the page refused, and the order with the gate | 20 |
+| `node --test tests/demo-model.test.mjs` | The demo's script alone: each example step by step, the one wrong answer and its note, and that the script asks nothing outside the page | 21 |
 | `node --test tests/events-core.test.mjs` | The search, the dates and the filters | 15 |
 | `node --test tests/hosting.test.mjs` | The headers and the local server | 10 |
 | `node --test tests/city-model.test.mjs` | The map: where an address lands, the roads, the route, and that no event is lost | 12 |
@@ -173,7 +205,10 @@ npm test         run every check below
 The page checks also run in any browser: open
 [/tests/ on the live site](https://nyc-ai-events.vercel.app/tests/) and watch them. From
 a command line, `node tests/run-page-checks.mjs --url https://nyc-ai-events.vercel.app/`
-runs them against the live site. All of them pass there.
+runs them against the live site. All of them pass there. Four of them run the demo: they
+watch every request the page makes with `fetch` and fail when one goes to another site.
+In a browser that holds a key for this site, the page offers no demo, and those four
+only leave a note.
 
 On the live address, the organizers' conformance check (version 1.0.0) gives **Result:
 PASS**: 26 lines PASS, none FAIL and none WARN (December 23, 2026). Two lines read INFO,
@@ -249,7 +284,8 @@ code and that code never started.
 | [action-defs.js](action-defs.js), [site-actions.js](site-actions.js) | The nine actions the agents can call |
 | [review-gate.js](review-gate.js) | Shows each change to the visitor before it runs |
 | [page-record.js](page-record.js) | Keeps what each action really did, for the page's own line under an answer |
-| [site.js](site.js), [assistant.css](assistant.css) | The Ask panel, the card, the dialog and the page's own line |
+| [site.js](site.js), [assistant.css](assistant.css) | The Ask panel, the card, the dialog, the page's own line and the demo's start and end |
+| [demo-model.js](demo-model.js) | The demo's script: the answers and tool calls for five example requests. No imports, no network, no storage. |
 | [bridge/](bridge/) | The three public reads other agent sites may call |
 | [runtime/](runtime/) | The starter kit's browser runtime, unchanged. [tests/runtime-lock.json](tests/runtime-lock.json) pins each file to the kit's commit. |
 | [tools/hosting.mjs](tools/hosting.mjs) | The headers a host must send. It writes `_headers` and `vercel.json`. |
@@ -267,7 +303,17 @@ The nine actions:
 
 ## Honest notes
 
-- The assistant needs your own model key today. There is no free demo mode yet.
+- The demo is a script, not an AI model. It knows five example requests and nothing
+  else, and one of its answers is wrong on purpose and marked. To ask in your own words,
+  you need your own model key.
+- For the demo, the page puts its script in the engine's model slot in memory
+  (`engine.top.llm`) and sets the engine's mock mark (`engine.mockLLM`). The runtime
+  documents neither. No runtime file changes. If a later runtime drops them, the page
+  offers no demo. With a model named in the settings, the runtime's chat asks the
+  provider for its list of models before it sends a message. In the demo, the page
+  empties the Model field for that moment and puts the name back, so nothing is asked.
+  After the first scripted reply, the chat's badge shows the runtime's own mark for a
+  model that is not real ("MOCK LLM").
 - The agents are checked with a scripted model, with the organizers' checker and in real
   runs with one small open model (qwen3.5:4b on the owner's own computer, December 23,
   2026). A small model can still give a wrong answer, as the table above shows. Larger

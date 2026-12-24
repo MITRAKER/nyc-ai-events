@@ -6,6 +6,7 @@
 import { App } from "./app.js";
 import { ReviewGate } from "./review-gate.js";
 import { PageRecord } from "./page-record.js";
+import { DemoModel } from "./demo-model.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -18,6 +19,9 @@ import { PageRecord } from "./page-record.js";
  *
  * After each answer, it adds the page's own line under it: what really changed, from the
  * page's PageRecord. No word of that line comes from the model.
+ *
+ * To a visitor with no key it offers a demo: a fixed script in this page (demo-model.js)
+ * stands in for the AI model, in memory, and everything else stays real.
  */
 export class AssistantMount {
   /**
@@ -174,6 +178,26 @@ export class AssistantMount {
   };
 
   /**
+   * The demo's words. The demo is for a visitor with no key: a fixed script in this page
+   * stands in for the AI model. Both agents, the actions, the card, the dialog and the
+   * page's own line stay the real ones. The sentence of the demo's box is in index.html.
+   */
+  static DEMO = {
+    label: "Demo",
+    status: "The demo is on: scripted answers, no AI model.",
+    greeting: "This is the demo: every answer is scripted. Press an example above the chat. To see why the page writes its own line, press “Save a top pick” and “Save it”, then “Remove all saved” and “Keep them”. The scripted answer will say that everything was removed, as a small real model did in a test. The line “From the page” under it says what really happened.",
+    inUse: "In use: the demo's script in this page, no AI model and no key",
+    badge: "Demo script, no AI model",
+    sample: {label: "Remove all saved", request: "Remove all my saved events."},
+  };
+
+  /**
+   * What the demo put aside, to put back when the visitor leaves it, or null while the
+   * demo is off. It is kept in memory only, so a reload ends the demo.
+   */
+  static demo = null;
+
+  /**
    * True once the page can tell that an answer is finished, so it adds its own line.
    * See followTurns().
    */
@@ -235,6 +259,7 @@ export class AssistantMount {
       if (AssistantMount.ownLine) {
         AssistantMount.followForms(booted.engine);
       }
+      AssistantMount.offerDemo(booted.engine, needsKey);
       AssistantMount.followActions(booted.engine);
       AssistantMount.followMessages(booted.engine);
       AssistantMount.offerAskFirst();
@@ -261,14 +286,24 @@ export class AssistantMount {
       return;
     }
     for (const sample of AssistantMount.SAMPLES) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = sample.label;
-      button.title = sample.request;
-      button.addEventListener("click", AssistantMount.askSample.bind(null, sample.request));
-      box.append(button);
+      box.append(AssistantMount.sampleButton(sample));
     }
     box.hidden = false;
+  }
+
+  /**
+   * Make the button of one example request.
+   *
+   * :param sample: The example, with its label and its request.
+   * :return: The button.
+   */
+  static sampleButton(sample) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = sample.label;
+    button.title = sample.request;
+    button.addEventListener("click", AssistantMount.askSample.bind(null, sample.request));
+    return button;
   }
 
   /**
@@ -299,6 +334,246 @@ export class AssistantMount {
     if (first) {
       first.focus({preventScroll: true});
     }
+  }
+
+  /**
+   * Offer the demo to a visitor who has no key, when the page can run it honestly: the
+   * engine takes a model object in memory, and the page can tell when an answer is
+   * finished, so it adds its own line and the demo's note. Otherwise the button stays
+   * hidden.
+   *
+   * :param engine: The runtime's engine.
+   * :param needsKey: True when the chat needs the visitor's key.
+   */
+  static offerDemo(engine, needsKey) {
+    const offer = document.querySelector("#assistant-demo");
+    const strip = document.querySelector("#assistant-demostrip");
+    const leave = document.querySelector("#assistant-demoleave");
+    const app = document.querySelector("#agent-app");
+    const ready = needsKey && AssistantMount.ownLine
+      && engine.top && "llm" in engine.top && "mockLLM" in engine
+      && document.querySelector("#ns-send") && document.querySelector("#ns-newchat");
+    if (!offer || !strip || !leave || !app || !ready) {
+      return;
+    }
+    offer.addEventListener("click", AssistantMount.startDemo);
+    leave.addEventListener("click", AssistantMount.stopDemo);
+    // On the way down to the chat, so this runs before the chat's own code sends.
+    app.addEventListener("click", AssistantMount.keepDemoLocal, true);
+    app.addEventListener("keydown", AssistantMount.keepDemoLocal, true);
+    offer.hidden = false;
+  }
+
+  /**
+   * Tell whether the agents work on a message, or a card or a dialog waits for the visitor.
+   *
+   * :return: True while the chat is busy.
+   */
+  static chatIsBusy() {
+    const bar = document.querySelector("#agent-app .ns-inputbar");
+    return Boolean(bar && bar.dataset.turnActive === "true")
+      || document.querySelector("dialog.assistant-review[open]") !== null;
+  }
+
+  /**
+   * Start the demo: put the script in the AI provider's place, in memory, and say so in
+   * the panel. The visitor's key, the settings and what the browser stored are not read
+   * and not changed. The page's actions stay real, so a yes on a card really changes
+   * the page.
+   */
+  static startDemo() {
+    const engine = AssistantMount.engine;
+    if (AssistantMount.demo !== null || !engine || !engine.top || AssistantMount.chatIsBusy()) {
+      return;
+    }
+    // A new chat: what was asked before the demo is not part of it.
+    document.querySelector("#ns-newchat").click();
+    const status = document.querySelector("#assistant-status");
+    const first = document.querySelector("#ns-msgs .ns-msg.bot");
+    const inUse = document.querySelector("#ns-in-use");
+    const badge = document.querySelector("#agent-app .ns-llmbadge");
+    const tries = document.querySelector("#tries");
+    const sample = AssistantMount.sampleButton(AssistantMount.DEMO.sample);
+    // What the demo puts aside. stopDemo() puts each back.
+    AssistantMount.demo = {
+      model: new DemoModel({trace: engine.trace}),
+      llm: engine.top.llm,
+      mock: engine.mockLLM,
+      status: status ? [status.textContent, status.dataset.state] : null,
+      first: first ? first.textContent : null,
+      inUse: inUse ? [inUse.textContent, inUse.title] : null,
+      badge: badge ? [badge.className, badge.textContent, badge.title] : null,
+      sample: sample,
+    };
+    engine.top.llm = AssistantMount.demo.model;
+    // With this mark the chat asks for no key, and the runtime marks each reply as a mock.
+    engine.mockLLM = true;
+    if (status) {
+      status.textContent = AssistantMount.DEMO.status;
+      status.dataset.state = "demo";
+    }
+    if (first) {
+      first.textContent = AssistantMount.DEMO.greeting;
+    }
+    if (inUse) {
+      inUse.textContent = AssistantMount.DEMO.inUse;
+      inUse.title = "";
+    }
+    if (badge) {
+      badge.className = "ns-llmbadge mock";
+      badge.textContent = AssistantMount.DEMO.badge;
+      badge.title = AssistantMount.DEMO.status;
+    }
+    if (tries) {
+      tries.append(sample);
+    }
+    AssistantMount.showDemo(true);
+    // The button the visitor pressed is hidden now, so focus goes to the first example.
+    const next = tries ? tries.querySelector("button") : null;
+    if (next) {
+      next.focus({preventScroll: true});
+    }
+  }
+
+  /**
+   * Leave the demo: put back the engine's own model and what the panel said before. The
+   * chat starts new, so no scripted answer is history for a real model.
+   */
+  static stopDemo() {
+    const demo = AssistantMount.demo;
+    const engine = AssistantMount.engine;
+    if (demo === null || AssistantMount.chatIsBusy()) {
+      return;
+    }
+    engine.top.llm = demo.llm;
+    engine.mockLLM = demo.mock;
+    AssistantMount.demo = null;
+    document.querySelector("#ns-newchat").click();
+    const status = document.querySelector("#assistant-status");
+    const first = document.querySelector("#ns-msgs .ns-msg.bot");
+    const inUse = document.querySelector("#ns-in-use");
+    const badge = document.querySelector("#agent-app .ns-llmbadge");
+    const offer = document.querySelector("#assistant-demo");
+    if (status && demo.status) {
+      status.textContent = demo.status[0];
+      status.dataset.state = demo.status[1];
+    }
+    if (first && demo.first !== null) {
+      first.textContent = demo.first;
+    }
+    if (inUse && demo.inUse) {
+      inUse.textContent = demo.inUse[0];
+      inUse.title = demo.inUse[1];
+    }
+    if (badge && demo.badge) {
+      badge.className = demo.badge[0];
+      badge.textContent = demo.badge[1];
+      badge.title = demo.badge[2];
+    }
+    demo.sample.remove();
+    AssistantMount.showDemo(false);
+    offer.focus({preventScroll: true});
+  }
+
+  /**
+   * Show the panel's parts for the demo, or for the chat with a key.
+   *
+   * In the demo, the button that leaves it takes the place of the button that starts it.
+   * The demo's box takes the place of the note about the AI provider, right under the
+   * chat: in the demo nothing goes to a provider, so that note would not be true.
+   *
+   * :param on: True while the demo is on.
+   */
+  static showDemo(on) {
+    const note = document.querySelector("#agent-app .asstn");
+    document.querySelector("#assistant-demo").hidden = on;
+    document.querySelector("#assistant-demoleave").hidden = !on;
+    document.querySelector("#assistant-demostrip").hidden = !on;
+    if (note) {
+      note.hidden = on;
+    }
+  }
+
+  /**
+   * While the demo is on, keep the chat from asking a provider anything. With a model
+   * named in the settings, the runtime's chat asks the provider for its list of models
+   * before it sends a message. The demo sends nothing anywhere. So for the moment of a
+   * send, the Model field reads empty, and it gets its value back right after.
+   *
+   * :param event: A click or a key press on its way to something in the assistant's panel.
+   */
+  static keepDemoLocal(event) {
+    const box = document.querySelector("#ns-model");
+    if (AssistantMount.demo === null || !box || !box.value) {
+      return;
+    }
+    if (event.type === "keydown" && event.key !== "Enter") {
+      return;
+    }
+    // In the settings the visitor works on their own setup, and the fields stay as typed.
+    if (event.target instanceof Element && event.target.closest(".assistant-settings") !== null) {
+      return;
+    }
+    const name = box.value;
+    box.value = "";
+    setTimeout(AssistantMount.putBackModelName.bind(null, box, name), 0);
+  }
+
+  /**
+   * Give the Model field its value back after a send in the demo.
+   *
+   * :param box: The Model field.
+   * :param name: The value it had.
+   */
+  static putBackModelName(box, name) {
+    if (!box.value) {
+      box.value = name;
+    }
+  }
+
+  /**
+   * Keep the visitor in the demo while the agents work on a message: leaving waits until
+   * the answer is in the chat.
+   *
+   * :param busy: True while the agents work on a message.
+   */
+  static lockDemo(busy) {
+    const leave = document.querySelector("#assistant-demoleave");
+    if (leave) {
+      leave.disabled = busy;
+    }
+  }
+
+  /**
+   * Draw the demo's notes under the page's own line, and bring the end of the answer
+   * into view. The script gives a note when its answer is wrong on purpose, so the visitor
+   * is never left with a false answer that is not marked. Only this function makes an
+   * element with the note's class.
+   *
+   * :param chat: The chat's list of messages.
+   */
+  static drawDemoNotes(chat) {
+    if (AssistantMount.demo === null) {
+      return;
+    }
+    for (const sentence of AssistantMount.demo.model.take()) {
+      const note = document.createElement("div");
+      note.className = "demo-note";
+      // A screen reader says the note when it appears, after the page's line.
+      note.setAttribute("role", "status");
+      const tag = document.createElement("span");
+      tag.className = "demo-tag";
+      tag.textContent = AssistantMount.DEMO.label;
+      const text = document.createElement("span");
+      text.className = "demo-note-text";
+      text.textContent = sentence;
+      note.append(tag, " ", text);
+      chat.append(note);
+    }
+    chat.scrollTop = chat.scrollHeight;
+    // An example button is above the chat. So the panel moves, when it has to, until the
+    // end of the answer is in view: the page's line and the demo's note.
+    chat.lastElementChild.scrollIntoView({block: "nearest"});
   }
 
   /**
@@ -707,6 +982,7 @@ export class AssistantMount {
    * :param changes: The changes of the mark, oldest first, each with its value before.
    */
   static turnMarked(bar, changes) {
+    AssistantMount.lockDemo(bar.getAttribute("data-turn-active") === "true");
     for (let index = 0; index < changes.length; index++) {
       const next = changes[index + 1];
       const after = next ? next.oldValue : bar.getAttribute("data-turn-active");
@@ -727,6 +1003,7 @@ export class AssistantMount {
     }
     const content = AssistantMount.lineContent(PageRecord.page.take(), AssistantMount.modelAnswered(chat));
     AssistantMount.drawLine(chat, content);
+    AssistantMount.drawDemoNotes(chat);
   }
 
   /**
@@ -735,12 +1012,12 @@ export class AssistantMount {
    * the chat.
    *
    * :param chat: The chat's list of messages.
-   * :return: False when the last thing in the chat, apart from the page's own lines, is a
-   *   message of the visitor.
+   * :return: False when the last thing in the chat, apart from the page's own lines and
+   *   the demo's notes, is a message of the visitor.
    */
   static modelAnswered(chat) {
     let last = chat.lastElementChild;
-    while (last && last.classList.contains("page-line")) {
+    while (last && (last.classList.contains("page-line") || last.classList.contains("demo-note"))) {
       last = last.previousElementSibling;
     }
     return !(last && last.classList.contains("ns-msg") && last.classList.contains("user"));

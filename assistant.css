@@ -30,7 +30,22 @@ body.asking main{grid-template-columns:minmax(0,1fr) var(--asst-w)}
 #assistant-status[data-state=off]::before{background:var(--bad)}
 #assistant-status[data-state=ask]::before{background:var(--a)}
 #assistant-status[data-state=ask]{color:var(--ink);font-weight:600}
-#assistant-keyhelp{align-self:flex-start;min-height:36px;margin-top:-8px;font-size:14px}
+#assistant-status[data-state=demo]::before{background:var(--b)}
+#assistant-status[data-state=demo]{color:var(--ink);font-weight:600}
+/* the ways to start, in one row: the demo, which needs no key, and the settings for a
+   key. While the demo is on, its own button is the one that leaves it. */
+.asstways{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-top:-8px}
+.asstways:not(:has(>button:not([hidden]))){display:none}
+.asstways button{min-height:36px;font-size:14px}
+.asstways button:disabled{opacity:.5;cursor:default}
+/* dark text on the app's orange has more than 4.5:1 contrast */
+#assistant-demo{padding:6px 14px;background:var(--b);border-color:var(--b);color:var(--bt)}
+/* The demo's box sits right under the chat while a script stands in for the AI model, in
+   the place of the note about the AI provider. Its orange tag is never the blue tag of
+   the page's own line. */
+.demo{margin:0;padding:10px 12px;background:var(--card);border:1.5px solid var(--b);border-radius:9px;font-size:13.5px;line-height:1.45}
+.demo[hidden],.asstn[hidden]{display:none}
+.demo-tag{display:inline-block;margin-right:3px;padding:0 8px;border-radius:999px;background:var(--b);color:var(--bt);font-size:12px;font-weight:700;line-height:1.6;white-space:nowrap}
 /* the parts of the page the browser draws, in the panel's own colours */
 .asst{scrollbar-color:var(--latte) transparent}
 .asst ::selection{background:var(--latte);color:var(--ink)}
@@ -79,6 +94,9 @@ body.asking main{grid-template-columns:minmax(0,1fr) var(--asst-w)}
 /* something changed: the tag is filled, and the words are as dark as an answer */
 #agent-app .ns-msgs>.page-line[data-changed=true]{color:var(--ink)}
 #agent-app .ns-msgs>.page-line[data-changed=true]>.page-line-label{background:var(--a);color:var(--at)}
+/* The demo's note under the page's line, when a scripted answer is wrong on purpose. The
+   page writes it, straight in the chat's list, with the demo's orange tag. */
+#agent-app .ns-msgs>.demo-note{align-self:stretch;margin:-4px 2px 2px;font-size:13.5px;line-height:1.5;color:var(--ink);overflow-wrap:break-word}
 
 /* The app's own rules for every button and input also reach the chat. These put back what
    the chat's parts need. */

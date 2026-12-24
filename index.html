@@ -126,11 +126,12 @@
 <div class="asstin">
 <p class="asstp">Ask what is on. The assistant finds events on this list, shows them on the page and saves them to My plan.</p>
 <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-<button class="plain" id="assistant-keyhelp" hidden>Open AI model settings</button>
+<div class="asstways"><button id="assistant-demo" hidden>Try the demo, no key needed</button><button class="plain" id="assistant-demoleave" hidden>Leave the demo</button><button class="plain" id="assistant-keyhelp" hidden>Open AI model settings</button></div>
 <div id="agent-app">
 <div data-ns-slot="header"></div>
 <div class="tries" id="tries" role="group" aria-label="Things to ask" hidden></div>
 <div data-ns-slot="chat"></div>
+<p class="demo" id="assistant-demostrip" hidden><strong class="demo-tag">Demo</strong> Scripted answers, no AI model. Nothing goes to an AI provider. The cards, your answers and the line “From the page” are the real ones: what you agree to really changes this page.</p>
 <div class="assistant-ask" id="assistant-ask"></div>
 <p class="asstn">Your messages, and the events the assistant reads for you, go to the AI provider you choose in the settings. Your key stays in this browser and goes only to that provider. The assistant sees which events you saved, but never your notes, your resume or your calendar. Before it changes anything, the page shows you the change and waits for your answer.</p>
 <details class="assistant-can" id="assistant-can"><summary>What the assistant can do</summary>
